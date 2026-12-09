@@ -1,0 +1,9 @@
+services:
+  passportsafe:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      # Optionnel : jeton Duffel (mode test gratuit) pour une vraie recherche de vols.
+      DUFFEL_ACCESS_TOKEN: ${DUFFEL_ACCESS_TOKEN:-}
+    restart: unless-stopped

@@ -1,0 +1,65 @@
+import type { Airport, Analysis, BudgetResult, Meta, Profile, SegmentInput } from "./types";
+
+const BASE = import.meta.env.VITE_API_URL ?? "";
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(`${BASE}${path}`, {
+      ...init,
+      headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
+    });
+  } catch {
+    throw new Error("Le serveur ne répond pas. Vérifie que l'API tourne sur le port 8000.");
+  }
+  const body = await res.json().catch(() => null);
+  if (!res.ok) {
+    const detail = body?.detail;
+    if (typeof detail === "string") throw new Error(detail);
+    if (Array.isArray(detail)) throw new Error(detail.map((d: { msg: string }) => d.msg).join(" ; "));
+    throw new Error(`Erreur ${res.status}`);
+  }
+  return body as T;
+}
+
+export const api = {
+  meta: () => request<Meta>("/api/meta"),
+
+  airports: (q: string) => request<Airport[]>(`/api/airports?q=${encodeURIComponent(q)}`),
+
+  analyzeLink: (profile: Profile, url: string) =>
+    request<Analysis>("/api/analyze/google-flights", { method: "POST", body: JSON.stringify({ profile, url }) }),
+
+  analyzeItinerary: (profile: Profile, journeys: { segments: SegmentInput[]; single_ticket: boolean }[]) =>
+    request<Analysis>("/api/analyze", {
+      method: "POST",
+      body: JSON.stringify({
+        profile,
+        itinerary: {
+          journeys: journeys.map((j) => ({
+            single_ticket: j.single_ticket,
+            segments: j.segments.map((s) => ({
+              origin: s.origin,
+              destination: s.destination,
+              departure: s.departure || null,
+              arrival: s.arrival || null,
+              carrier: s.carrier || null,
+            })),
+          })),
+        },
+      }),
+    }),
+
+  search: (
+    profile: Profile,
+    q: { origin: string; destination: string; departure_date: string; return_date: string; currency: string },
+    hideRisky: boolean,
+  ) =>
+    request<{ provider: string; count: number; results: Analysis[] }>(`/api/search?hide_risky=${hideRisky}`, {
+      method: "POST",
+      body: JSON.stringify({ profile, ...q, return_date: q.return_date || null }),
+    }),
+
+  budget: (payload: Record<string, unknown>) =>
+    request<BudgetResult>("/api/budget", { method: "POST", body: JSON.stringify(payload) }),
+};
