@@ -8,3 +8,4 @@ backend/static/
 *.pyc
 backend/passportsafe.db
 *.db
+*.tsbuildinfo
