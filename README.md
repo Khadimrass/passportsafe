@@ -2,6 +2,9 @@
 
 **Le vol le moins cher n'est pas toujours le bon pour ton passeport.**
 
+🔗 **Démo en ligne : [passportsafe.onrender.com](https://passportsafe.onrender.com/)**
+*(hébergement gratuit : la première ouverture peut prendre 30 à 50 secondes si le site était en veille)*
+
 PassportSafe analyse un itinéraire aérien selon la nationalité du voyageur : visa de transit aéroportuaire à chaque escale,
 passage obligatoire par l'immigration, changement d'aéroport, escale trop longue, entrée à destination. Il calcule aussi le
 budget total du voyage et l'épargne mensuelle nécessaire.
@@ -9,7 +12,8 @@ budget total du voyage et l'épargne mensuelle nécessaire.
 > *English summary — PassportSafe is a full-stack web app (FastAPI + React/TypeScript) that checks flight itineraries
 > against the traveller's passport: Schengen/UK airport-transit-visa rules, landside transits, risky layovers and
 > destination entry requirements. It decodes Google Flights links (protobuf), plugs into the Duffel flight API, and
-> computes a trip budget with live ECB exchange rates. Rules are versioned JSON with official sources; 34 automated tests.*
+> computes a trip budget with live ECB exchange rates. Rules are versioned JSON with official sources; 34 automated tests.
+> Live demo: https://passportsafe.onrender.com/*
 
 ![Analyse d'un lien Google Flights](docs/analyse-lien.png)
 
