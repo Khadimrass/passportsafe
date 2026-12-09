@@ -6,13 +6,16 @@
 *(hébergement gratuit : la première ouverture peut prendre 30 à 50 secondes si le site était en veille)*
 
 PassportSafe analyse un itinéraire aérien selon la nationalité du voyageur : visa de transit aéroportuaire à chaque escale,
-passage obligatoire par l'immigration, changement d'aéroport, escale trop longue, entrée à destination. Il calcule aussi le
-budget total du voyage et l'épargne mensuelle nécessaire.
+passage obligatoire par l'immigration, changement d'aéroport, escale trop longue, entrée à destination. Il suit ensuite le
+prix chaque jour en ne gardant que les vols possibles avec ce passeport, prédit s'il vaut mieux **acheter maintenant ou
+attendre**, envoie des **alertes Telegram** et calcule le budget total du voyage.
 
 > *English summary — PassportSafe is a full-stack web app (FastAPI + React/TypeScript) that checks flight itineraries
 > against the traveller's passport: Schengen/UK airport-transit-visa rules, landside transits, risky layovers and
-> destination entry requirements. It decodes Google Flights links (protobuf), plugs into the Duffel flight API, and
-> computes a trip budget with live ECB exchange rates. Rules are versioned JSON with official sources; 34 automated tests.
+> destination entry requirements. It decodes Google Flights links (protobuf), pulls live Google Flights results, and
+> v2 adds live Google Flights prices (SerpApi), daily price tracking (PostgreSQL), a "buy now or wait" classifier
+> (scikit-learn, trained on the collected price series with a time-based evaluation), Telegram alerts and a GitHub Actions
+> scheduler. Trip budget with live ECB exchange rates. Rules are versioned JSON with official sources; 50 automated tests.
 > Live demo: https://passportsafe.onrender.com/*
 
 ![Analyse d'un lien Google Flights](docs/analyse-lien.png)
@@ -29,7 +32,8 @@ La France ou les Pays-Bas, par exemple, l'exigent pour les passeports sénégala
 | Outil | Ce qu'il fait |
 |---|---|
 | **Vérifier un lien** | Colle un lien Google Flights : le paramètre `tfs` (Protocol Buffers en base64) est décodé pour retrouver vols, escales et compagnies, puis chaque escale est analysée. |
-| **Chercher des vols** | Recherche via l'API Duffel (ou données de démo réelles), tri par prix, tampon de verdict sur chaque offre, filtre « masquer les vols qui exigent un visa de transit ». |
+| **Chercher des vols** | Vrais résultats Google Flights (via SerpApi), tri par prix, tampon de verdict sur chaque offre, filtre « masquer les vols qui exigent un visa de transit », indicateur Google « prix bas / habituel / élevé ». |
+| **Suivre un prix** | Relevé quotidien d'un trajet, prix le plus bas **parmi les vols possibles avec ton passeport**, courbe d'historique, conseil « acheter / attendre / surveiller », prix cible, alertes Telegram. |
 | **Saisir un itinéraire** | Saisie manuelle avec heures locales : durée réelle des escales calculée avec les fuseaux horaires, billets séparés, retour. |
 | **Budget** | Vol + visa + coût sur place + marge, converti dans la devise de son choix (taux BCE, franc CFA à parité fixe), avec le montant à épargner par mois. |
 
@@ -86,16 +90,23 @@ passportsafe/
 │   ├── app/
 │   │   ├── engine.py        moteur de règles (transit, entrée, escales)
 │   │   ├── gflights.py      décodeur protobuf des liens Google Flights
-│   │   ├── providers/       Duffel (réel) + démo (offres relevées)
+│   │   ├── providers/       SerpApi (Google Flights), Duffel, démo (offres relevées)
+│   │   ├── search_service.py cache des recherches + garde-fou sur le quota mensuel
+│   │   ├── tracking.py      relevés quotidiens, historique, alertes
+│   │   ├── predict.py       modèle « acheter ou attendre » + règles de repli
+│   │   ├── telegram.py      bot : /start, /suivis, /stop, alertes
+│   │   ├── db.py            SQLAlchemy (PostgreSQL en production, SQLite en local)
 │   │   ├── budget.py        budget + plan d'épargne
 │   │   ├── rates.py         taux de change avec cache et repli hors ligne
 │   │   ├── rules/           règles versionnées (JSON sourcé)
 │   │   └── data/            jeux de données compactés
 │   ├── scripts/build_data.py
-│   └── tests/               34 tests (moteur, décodeur, API)
+│   └── tests/               50 tests (moteur, décodeur, API, suivi, ML, Telegram)
 ├── frontend/                React 18 + TypeScript + Vite, interface en français
 ├── Dockerfile               image unique : build du frontend puis API qui le sert
-└── .github/workflows/ci.yml lint + tests + build front + build Docker
+└── .github/workflows/
+    ├── ci.yml               lint + tests + build front + build Docker
+    └── collect.yml          relevé quotidien des prix (cron)
 ```
 
 ## Lancer en local
@@ -119,15 +130,65 @@ Avec Docker :
 docker compose up --build                # http://localhost:8000
 ```
 
-### Recherche de vols réelle
+### Vrais prix, suivi, alertes : configuration
 
-Sans clé, la recherche fonctionne en mode démo (offres Istanbul → Antananarivo relevées sur Google Flights).
-Pour chercher n'importe quel trajet, crée un compte [Duffel](https://duffel.com), copie le jeton du **mode test** (gratuit)
-et ajoute-le dans `.env` :
+Sans clé, l'appli tourne en mode démo (offres Istanbul → Antananarivo relevées sur Google Flights). Pour tout activer,
+ajoute ces variables d'environnement (sur Render : *Environment*). Voir aussi [`.env.example`](.env.example).
+
+| Variable | Où l'obtenir | Rôle |
+|---|---|---|
+| `SERPAPI_API_KEY` | [serpapi.com](https://serpapi.com), offre gratuite : 250 recherches/mois | Vrais prix Google Flights + historique de prix |
+| `DATABASE_URL` | [neon.tech](https://neon.tech), Postgres gratuit | Garde les suivis et l'historique (le disque de Render est effacé à chaque redéploiement) |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME` | [@BotFather](https://t.me/BotFather) sur Telegram, commande `/newbot` | Bot d'alertes |
+| `TELEGRAM_WEBHOOK_SECRET` | une chaîne aléatoire de ton choix | Vérifie que les messages viennent bien de Telegram |
+| `JOB_SECRET`, `APP_URL` | une chaîne aléatoire, et l'adresse du site | Protège les tâches planifiées |
+
+Puis, dans GitHub : *Settings → Secrets and variables → Actions*, ajoute `APP_URL` et `JOB_SECRET` (mêmes valeurs).
+Le workflow [`collect.yml`](.github/workflows/collect.yml) appelle `/api/jobs/collect` chaque matin.
+
+Une seule fois, pour brancher le bot :
 
 ```bash
-DUFFEL_ACCESS_TOKEN=duffel_test_...
+curl -X POST -H "X-Job-Secret: $JOB_SECRET" "$APP_URL/api/jobs/telegram-setup"
 ```
+
+> Duffel reste branché en option, mais son mode test (`duffel_test_…`) ne renvoie que des offres fictives :
+> les vrais prix exigent un compte Duffel activé.
+
+## Suivi des prix et prédiction « acheter ou attendre »
+
+```mermaid
+flowchart LR
+    GH[GitHub Actions<br/>cron quotidien] -->|POST /api/jobs/collect| API
+    API -->|recherche| SERP[SerpApi<br/>Google Flights]
+    SERP -->|vols + historique de prix| API
+    API -->|analyse visa de chaque vol| ENG[Moteur de règles]
+    API -->|relevés, historique| DB[(PostgreSQL)]
+    DB --> ML[Modèle scikit-learn]
+    ML -->|acheter / attendre| API
+    API -->|baisse, prix cible atteint| TG[Bot Telegram]
+```
+
+**Ce que le suivi mesure.** À chaque relevé, tous les vols trouvés passent dans le moteur de règles : le prix suivi est le
+moins cher **parmi les vols sans visa de transit** pour le passeport du voyageur. Le vol le moins cher affiché par Google
+peut donc être écarté (exemple réel : Istanbul → Antananarivo via Paris pour un passeport sénégalais).
+
+**Le modèle.** Question posée : *le prix va-t-il baisser d'au moins 5 % dans les 7 prochains jours ?*
+
+- Données : séries de prix réelles par route et date de départ (historique fourni par Google Flights + relevés quotidiens).
+- Variables, calculées uniquement à partir du passé : jours avant le départ, prix rapporté au minimum et à la médiane observés,
+  tendance sur 7 et 14 jours, volatilité, mois et jour de la semaine du départ.
+- Modèle : `HistGradientBoostingClassifier`, évalué sur une **coupure temporelle** (entraînement sur le passé, test sur la
+  période la plus récente) et comparé à une référence naïve (classe majoritaire). Les métriques sont exposées sur `/api/model`.
+- Réentraînement automatique chaque semaine. Tant qu'il y a moins de 150 exemples, des **règles transparentes** prennent le
+  relais (indicateur de Google, proximité du départ, tendance), et l'interface indique quelle méthode a été utilisée.
+
+**Les alertes Telegram** partent quand le prix passe sous le prix cible, baisse d'au moins 5 % depuis la dernière alerte,
+ou quand le conseil passe à « Acheter maintenant ». Commandes du bot : `/suivis`, `/stop <numéro>`, `/aide`.
+
+**Le quota gratuit est protégé** : les recherches sont mises en cache 6 heures, un plafond mensuel (`SERPAPI_MONTHLY_LIMIT`)
+bloque les appels au-delà, le nombre de suivis actifs est limité (`MAX_ACTIVE_WATCHES`) et un relevé manuel n'est possible
+que toutes les 6 heures.
 
 ## Tests
 
@@ -142,7 +203,7 @@ billets séparés à Dubaï, escale de 19 h 40, dispense grâce à un visa amér
 ## Déploiement
 
 L'image Docker écoute sur `$PORT` : elle se déploie telle quelle sur Render, Railway, Fly.io ou Google Cloud Run.
-Variables : `DUFFEL_ACCESS_TOKEN` (optionnelle), `CORS_ORIGINS` (si le frontend est servi ailleurs).
+Variables : voir le tableau de configuration plus haut ; `CORS_ORIGINS` seulement si le frontend est servi ailleurs.
 
 ## Limites connues
 
@@ -150,11 +211,13 @@ Variables : `DUFFEL_ACCESS_TOKEN` (optionnelle), `CORS_ORIGINS` (si le frontend 
   Avant d'acheter, confirmer avec la compagnie (Timatic) ou l'ambassade.
 - Listes nationales de VTA couvertes : France, Allemagne, Pays-Bas, Espagne (officielles) ; Belgique, Luxembourg (partielles) ;
   Grèce (source secondaire). Les autres pays Schengen tombent en « À vérifier » pour les nationalités soumises à visa.
-- Les liens Google Flights ne contiennent pas les horaires : la durée des escales n'est vérifiée qu'avec Duffel ou en saisie manuelle.
+- Les liens Google Flights ne contiennent pas les horaires : la durée des escales est vérifiée avec la recherche en direct ou en saisie manuelle.
+- Le modèle de prédiction a besoin de données : il s'améliore à mesure que les suivis accumulent des relevés.
+- Les résultats Google Flights détaillent l'aller ; le prix affiché est celui de l'aller-retour.
 
 ## Pistes d'évolution
 
-- Prédiction « acheter maintenant ou attendre » à partir de l'historique des prix (modèle ML entraîné sur des relevés quotidiens).
-- Alertes de prix sur Telegram pour un trajet et un passeport donnés.
+- Migrations de base de données avec Alembic.
+- Analyse visa des vols retour (requête SerpApi supplémentaire par offre).
 - Compléter les listes nationales de VTA (Italie, Portugal, Suisse…) et ajouter un test par source.
 - Préréglages de budget pour plus de destinations.

@@ -1,7 +1,8 @@
 """Fournisseur Duffel (https://duffel.com) — recherche de vols réelle.
 
-Le mode test de Duffel est gratuit : crée un compte, récupère un jeton « test » et
-exporte-le dans DUFFEL_ACCESS_TOKEN. Les horaires renvoyés sont en heure locale de chaque aéroport.
+Attention : en mode test (jeton duffel_test_…), Duffel renvoie des offres fictives (« Duffel Airways »),
+pas de vrais prix. Les vrais prix exigent un compte activé (jeton duffel_live_…).
+Les horaires renvoyés sont en heure locale de chaque aéroport.
 """
 
 from __future__ import annotations
@@ -12,7 +13,7 @@ from datetime import datetime
 import httpx
 
 from ..models import Itinerary, Journey, SearchRequest, Segment
-from .base import ProviderError
+from .base import ProviderError, ProviderResult
 
 API_URL = "https://api.duffel.com/air/offer_requests"
 MAX_OFFERS = 30
@@ -57,8 +58,9 @@ class DuffelProvider:
         self.token = token or os.environ.get("DUFFEL_ACCESS_TOKEN")
         if not self.token:
             raise ProviderError("DUFFEL_ACCESS_TOKEN manquant")
+        self.live_prices = self.token.startswith("duffel_live")
 
-    async def search(self, req: SearchRequest) -> list[Itinerary]:
+    async def search(self, req: SearchRequest) -> ProviderResult:
         slices = [{"origin": req.origin, "destination": req.destination, "departure_date": req.departure_date}]
         if req.return_date:
             slices.append({"origin": req.destination, "destination": req.origin, "departure_date": req.return_date})
@@ -75,14 +77,4 @@ class DuffelProvider:
             raise ProviderError(f"Duffel a répondu {resp.status_code} : {resp.text[:300]}")
         offers = resp.json().get("data", {}).get("offers", [])
         offers.sort(key=lambda o: float(o["total_amount"]))
-        return [offer_to_itinerary(o) for o in offers[:MAX_OFFERS]]
-
-
-def get_provider(name: str = "auto"):
-    from .demo import DemoProvider
-
-    if name == "demo":
-        return DemoProvider()
-    if name == "duffel" or (name == "auto" and os.environ.get("DUFFEL_ACCESS_TOKEN")):
-        return DuffelProvider()
-    return DemoProvider()
+        return ProviderResult(itineraries=[offer_to_itinerary(o) for o in offers[:MAX_OFFERS]])

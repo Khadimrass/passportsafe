@@ -863,3 +863,273 @@ input[type="checkbox"] {
     grid-template-columns: 1fr 1fr 1.35fr 1.35fr 5.5rem auto;
   }
 }
+
+/* ------------------------------------------------------------------ suivi des prix */
+
+.results__head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.5rem;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.results__head .results__count {
+  margin: 0;
+  max-width: 56ch;
+}
+
+.insight {
+  margin: 0;
+  padding: 0.7rem 1rem;
+  border-left: 4px solid var(--cover);
+  background: var(--paper-2);
+}
+
+.watchlist {
+  display: flex;
+  gap: 0.6rem;
+  overflow-x: auto;
+  padding-bottom: 0.25rem;
+}
+
+.watchlist__item {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.1rem;
+  min-width: 10.5rem;
+  padding: 0.6rem 0.8rem;
+  font: inherit;
+  font-size: 0.875rem;
+  color: var(--ink);
+  text-align: left;
+  background: #fbfcfa;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  cursor: pointer;
+}
+
+.watchlist__item strong {
+  font-stretch: 115%;
+  font-size: var(--step-0);
+}
+
+.watchlist__item span {
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.watchlist__item.is-active {
+  border-color: var(--cover);
+  box-shadow: inset 0 0 0 1px var(--cover);
+}
+
+.watchlist__item--new {
+  justify-content: center;
+  align-items: center;
+  font-weight: 700;
+  color: var(--cover);
+  border-style: dashed;
+}
+
+.watch {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  background: #fbfcfa;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  padding: 1.25rem;
+}
+
+.watch__head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.watch__route {
+  margin: 0;
+  font-size: var(--step-2);
+  font-weight: 800;
+  font-stretch: 120%;
+}
+
+.watch__dates {
+  margin: 0.2rem 0 0;
+  color: var(--ink-soft);
+  font-size: 0.9375rem;
+}
+
+.watch__price {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  text-align: right;
+}
+
+.watch__price-value {
+  font-size: var(--step-3);
+  font-weight: 800;
+  font-stretch: 112%;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.watch__price-label {
+  font-size: var(--step--1);
+  color: var(--ink-soft);
+}
+
+.signal {
+  --signal: var(--ink-soft);
+  padding: 0.9rem 1rem;
+  border-left: 6px solid var(--signal);
+  background: var(--paper);
+  border-radius: 0 var(--radius-s) var(--radius-s) 0;
+}
+
+.signal--go {
+  --signal: var(--go);
+}
+.signal--todo {
+  --signal: var(--todo);
+}
+.signal--neutral {
+  --signal: var(--cover);
+}
+
+.signal__decision {
+  margin: 0;
+  font-size: var(--step-2);
+  font-weight: 800;
+  font-stretch: 118%;
+  color: var(--signal);
+}
+
+.signal__reasons {
+  margin: 0.4rem 0 0;
+  padding-left: 1.1rem;
+  font-size: 0.9375rem;
+}
+
+.watch__facts {
+  margin: 0;
+  max-width: 70ch;
+}
+
+.watch__actions,
+.watch__danger {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.25rem;
+  align-items: center;
+}
+
+.watch__actions .button {
+  text-decoration: none;
+}
+
+.watch__telegram {
+  margin: 0;
+  font-weight: 600;
+  color: var(--go);
+}
+
+.watch__target {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: flex-end;
+}
+
+.watch__target .field {
+  width: 12rem;
+}
+
+.watch__danger {
+  padding-top: 0.75rem;
+  border-top: 1px dashed var(--line);
+}
+
+.chart {
+  margin: 0;
+}
+
+.chart svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.chart__band {
+  fill: #cfe3d6;
+  opacity: 0.7;
+}
+
+.chart__target {
+  stroke: var(--todo);
+  stroke-width: 1.5;
+  stroke-dasharray: 6 5;
+}
+
+.chart__line {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2.25;
+  stroke-linejoin: round;
+}
+
+.chart__dot {
+  fill: var(--cover);
+  stroke: #fff;
+  stroke-width: 2;
+}
+
+.chart__axis {
+  font-size: 12px;
+  fill: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.chart__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.25rem;
+  margin-top: 0.4rem;
+  font-size: var(--step--1);
+  color: var(--ink-soft);
+}
+
+.chart__key::before {
+  content: "";
+  display: inline-block;
+  width: 1.1rem;
+  height: 0.6rem;
+  margin-right: 0.4rem;
+  vertical-align: middle;
+}
+
+.chart__key--line::before {
+  height: 0;
+  border-top: 2.5px solid var(--ink);
+}
+
+.chart__key--band::before {
+  background: #cfe3d6;
+}
+
+.chart__key--target::before {
+  height: 0;
+  border-top: 2px dashed var(--todo);
+}
+
+@media (max-width: 560px) {
+  .watch__price {
+    align-items: flex-start;
+    text-align: left;
+  }
+}

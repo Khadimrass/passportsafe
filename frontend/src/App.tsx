@@ -5,13 +5,15 @@ import { BuilderTab } from "./components/BuilderTab";
 import { LinkTab } from "./components/LinkTab";
 import { ProfileBar } from "./components/ProfileBar";
 import { SearchTab } from "./components/SearchTab";
-import type { BudgetPrefill, Meta, Profile } from "./types";
+import { WatchTab } from "./components/WatchTab";
+import type { BudgetPrefill, Meta, Profile, WatchPrefill } from "./types";
 
-type Tab = "link" | "search" | "builder" | "budget";
+type Tab = "link" | "search" | "watch" | "builder" | "budget";
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "link", label: "Vérifier un lien" },
   { id: "search", label: "Chercher des vols" },
+  { id: "watch", label: "Suivre un prix" },
   { id: "builder", label: "Saisir un itinéraire" },
   { id: "budget", label: "Budget" },
 ];
@@ -34,6 +36,7 @@ export default function App() {
   const [profile, setProfile] = useState<Profile>(loadProfile);
   const [tab, setTab] = useState<Tab>("link");
   const [prefill, setPrefill] = useState<BudgetPrefill | null>(null);
+  const [watchPrefill, setWatchPrefill] = useState<WatchPrefill | null>(null);
 
   useEffect(() => {
     api.meta().then(setMeta).catch((e: Error) => setError(e.message));
@@ -55,7 +58,7 @@ export default function App() {
           <h1 className="masthead__title">Le vol le moins cher n'est pas toujours le bon pour ton passeport.</h1>
           <p className="masthead__lede">
             Colle un vol, choisis ton passeport : on vérifie chaque escale (visa de transit, changement d'aéroport, escale trop
-            longue) et l'entrée à destination, avant que tu paies.
+            longue) et l'entrée à destination, avant que tu paies. Puis on surveille le prix pour toi.
           </p>
         </div>
       </header>
@@ -89,8 +92,13 @@ export default function App() {
                     setPrefill(p);
                     setTab("budget");
                   }}
+                  onFollow={(p) => {
+                    setWatchPrefill(p);
+                    setTab("watch");
+                  }}
                 />
               )}
+              {tab === "watch" && <WatchTab key={JSON.stringify(watchPrefill)} meta={meta} profile={profile} prefill={watchPrefill} />}
               {tab === "builder" && <BuilderTab profile={profile} />}
               {tab === "budget" && <BudgetTab meta={meta} prefill={prefill} />}
             </div>

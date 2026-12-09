@@ -54,7 +54,7 @@ def test_analyze_bad_link():
 def test_demo_search_sorted_and_filtered():
     req = {"profile": PROFILE, "origin": "IST", "destination": "TNR", "departure_date": "2027-04-12", "currency": "TRY"}
     all_res = client.post("/api/search", json=req).json()
-    assert all_res["count"] == 9
+    assert all_res["count"] == 9 and all_res["live_prices"] is False
     prices = [r["price"] for r in all_res["results"]]
     assert prices == sorted(prices)
     safe = client.post("/api/search", params={"hide_risky": True}, json=req).json()

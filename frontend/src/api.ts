@@ -1,4 +1,4 @@
-import type { Airport, Analysis, BudgetResult, Meta, Profile, SegmentInput } from "./types";
+import type { Airport, Analysis, BudgetResult, Meta, Profile, SearchResponse, SegmentInput, WatchView } from "./types";
 
 const BASE = import.meta.env.VITE_API_URL ?? "";
 
@@ -55,10 +55,31 @@ export const api = {
     q: { origin: string; destination: string; departure_date: string; return_date: string; currency: string },
     hideRisky: boolean,
   ) =>
-    request<{ provider: string; count: number; results: Analysis[] }>(`/api/search?hide_risky=${hideRisky}`, {
+    request<SearchResponse>(`/api/search?hide_risky=${hideRisky}`, {
       method: "POST",
       body: JSON.stringify({ profile, ...q, return_date: q.return_date || null }),
     }),
+
+  createWatch: (
+    profile: Profile,
+    w: { origin: string; destination: string; outbound_date: string; return_date: string; currency: string; target_price: number | null; only_safe: boolean },
+  ) =>
+    request<WatchView>("/api/watches", {
+      method: "POST",
+      body: JSON.stringify({ profile, ...w, return_date: w.return_date || null }),
+    }),
+
+  getWatch: (token: string) => request<WatchView>(`/api/watches/${encodeURIComponent(token)}`),
+
+  updateWatch: (token: string, patch: { target_price?: number | null; active?: boolean }) =>
+    request<WatchView>(`/api/watches/${encodeURIComponent(token)}`, { method: "PATCH", body: JSON.stringify(patch) }),
+
+  deleteWatch: async (token: string) => {
+    const res = await fetch(`${BASE}/api/watches/${encodeURIComponent(token)}`, { method: "DELETE" });
+    if (!res.ok && res.status !== 404) throw new Error(`Erreur ${res.status}`);
+  },
+
+  checkWatch: (token: string) => request<WatchView>(`/api/watches/${encodeURIComponent(token)}/check`, { method: "POST" }),
 
   budget: (payload: Record<string, unknown>) =>
     request<BudgetResult>("/api/budget", { method: "POST", body: JSON.stringify(payload) }),

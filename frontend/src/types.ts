@@ -69,7 +69,82 @@ export interface Meta {
   rules_as_of: string;
   disclaimer: string;
   budget_destinations: string[];
-  provider: "demo" | "duffel";
+  provider: "demo" | "duffel" | "google_flights";
+  live_prices: boolean;
+  telegram: boolean;
+  max_active_watches: number;
+}
+
+export interface PriceInsights {
+  currency: string;
+  lowest_price: number | null;
+  price_level: "low" | "typical" | "high" | null;
+  typical_low: number | null;
+  typical_high: number | null;
+  history: [number, number][];
+}
+
+export interface SearchResponse {
+  provider: string;
+  live_prices: boolean;
+  cached: boolean;
+  count: number;
+  results: Analysis[];
+  insights: PriceInsights | null;
+}
+
+export interface Recommendation {
+  decision: "buy" | "wait" | "watch";
+  label: string;
+  confidence: number | null;
+  method: "model" | "rules";
+  reasons: string[];
+  probability_drop: number | null;
+}
+
+export interface SnapshotView {
+  checked_at: string;
+  provider: string;
+  total_count: number;
+  safe_count: number;
+  cheapest_price: number | null;
+  cheapest_safe_price: number | null;
+  best_safe: { price: number; route: string; carriers: string; status: Status } | null;
+  price_level: "low" | "typical" | "high" | null;
+  typical_low: number | null;
+  typical_high: number | null;
+  decision: string | null;
+}
+
+export interface WatchView {
+  token: string;
+  id: number;
+  origin: string;
+  destination: string;
+  outbound_date: string;
+  return_date: string | null;
+  currency: string;
+  target_price: number | null;
+  only_safe: boolean;
+  active: boolean;
+  created_at: string;
+  last_checked_at: string | null;
+  telegram_linked: boolean;
+  telegram_link: string | null;
+  google_flights_url: string;
+  latest: SnapshotView | null;
+  snapshots: SnapshotView[];
+  history: [string, number][];
+  recommendation: Recommendation | null;
+  first_check_error?: string | null;
+}
+
+export interface WatchPrefill {
+  origin: string;
+  destination: string;
+  outbound_date: string;
+  return_date: string;
+  currency: string;
 }
 
 export interface Airport {

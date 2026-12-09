@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { api } from "../api";
-import type { Analysis, BudgetPrefill, Meta, Profile } from "../types";
+import { money } from "../format";
+import type { Analysis, BudgetPrefill, Meta, PriceInsights, Profile, WatchPrefill } from "../types";
 import { AirportInput } from "./AirportInput";
 import { AnalysisView } from "./AnalysisView";
 
@@ -8,14 +9,19 @@ interface Props {
   meta: Meta;
   profile: Profile;
   onUsePrice: (p: BudgetPrefill) => void;
+  onFollow: (p: WatchPrefill) => void;
 }
+
+const LEVEL_TEXT = { low: "bas", typical: "dans la moyenne", high: "élevés" } as const;
 
 const CURRENCIES = ["TRY", "EUR", "USD", "XOF", "MAD", "GBP"];
 
-export function SearchTab({ meta, profile, onUsePrice }: Props) {
+export function SearchTab({ meta, profile, onUsePrice, onFollow }: Props) {
   const [q, setQ] = useState({ origin: "IST", destination: "TNR", departure_date: "2027-04-12", return_date: "2027-04-19", currency: "TRY" });
   const [hideRisky, setHideRisky] = useState(false);
   const [results, setResults] = useState<Analysis[] | null>(null);
+  const [insights, setInsights] = useState<PriceInsights | null>(null);
+  const [cached, setCached] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -26,6 +32,8 @@ export function SearchTab({ meta, profile, onUsePrice }: Props) {
     try {
       const res = await api.search(profile, q, hideRisky);
       setResults(res.results);
+      setInsights(res.insights);
+      setCached(res.cached);
     } catch (err) {
       setResults(null);
       setError((err as Error).message);
@@ -38,9 +46,12 @@ export function SearchTab({ meta, profile, onUsePrice }: Props) {
     <div className="tab">
       {meta.provider === "demo" && (
         <p className="help help--box">
-          Mode démo : les résultats sont de vraies offres Istanbul → Antananarivo relevées sur Google Flights. Ajoute une clé
-          Duffel sur le serveur pour chercher n'importe quel trajet.
+          Mode démo : les résultats sont de vraies offres Istanbul → Antananarivo relevées sur Google Flights le 9 décembre 2026. Ajoute
+          une clé SerpApi sur le serveur pour chercher n'importe quel trajet en direct.
         </p>
+      )}
+      {meta.provider === "google_flights" && (
+        <p className="help">Prix en direct de Google Flights. Chaque nouvelle recherche compte dans le quota gratuit du mois : les résultats sont gardés 6 heures.</p>
       )}
       <form onSubmit={submit} className="form form--grid">
         <AirportInput label="Départ" value={q.origin} onChange={(origin) => setQ({ ...q, origin })} required />
@@ -75,10 +86,24 @@ export function SearchTab({ meta, profile, onUsePrice }: Props) {
       )}
       {results && results.length > 0 && (
         <div className="results">
-          <p className="results__count">
-            {results.length} vol{results.length > 1 ? "s" : ""}, du moins cher au plus cher. Le tampon indique ce que ton passeport
-            implique sur chaque trajet.
-          </p>
+          <div className="results__head">
+            <p className="results__count">
+              {results.length} vol{results.length > 1 ? "s" : ""}, du moins cher au plus cher{cached ? " (résultats de moins de 6 h)" : ""}. Le
+              tampon indique ce que ton passeport implique sur chaque trajet.
+            </p>
+            <button type="button" className="button button--ghost" onClick={() => onFollow({ ...q, outbound_date: q.departure_date })}>
+              Suivre le prix de ce trajet
+            </button>
+          </div>
+          {insights?.price_level && (
+            <p className="insight">
+              Google Flights juge les prix actuels <strong>{LEVEL_TEXT[insights.price_level]}</strong> pour ces dates
+              {insights.typical_low != null && insights.typical_high != null
+                ? ` (habituellement entre ${money(insights.typical_low, insights.currency)} et ${money(insights.typical_high, insights.currency)})`
+                : ""}
+              .
+            </p>
+          )}
           {results.map((r, i) => (
             <AnalysisView
               key={i}

@@ -2,15 +2,20 @@
 
 from __future__ import annotations
 
+import hmac
 import os
+from contextlib import asynccontextmanager
+from datetime import date, timedelta
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import datastore as ds
+from . import db as dbm
+from . import predict, search_service, telegram, tracking
 from .budget import compute_budget
 from .engine import analyze
 from .gflights import GoogleFlightsError, itinerary_from_url
@@ -22,23 +27,52 @@ from .models import (
     GoogleFlightsRequest,
     SearchRequest,
     Status,
+    WatchCreate,
+    WatchUpdate,
 )
+from .providers import available_provider_name
 from .providers.base import ProviderError
-from .providers.duffel import get_provider
 from .rates import convert, eur_rates
+
+MAX_ACTIVE_WATCHES = int(os.environ.get("MAX_ACTIVE_WATCHES", "8"))
+MANUAL_CHECK_HOURS = float(os.environ.get("MANUAL_CHECK_HOURS", "6"))
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    dbm.init_db()
+    yield
+
 
 app = FastAPI(
     title="PassportSafe API",
-    version="1.0.0",
-    description="Analyse des itinéraires aériens selon le passeport : visas de transit, escales, entrée à destination et budget.",
+    version="2.0.0",
+    description="Analyse des itinéraires aériens selon le passeport (visas de transit, escales, entrée), suivi des prix, prédiction « acheter ou attendre » et alertes Telegram.",
+    lifespan=lifespan,
 )
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=os.environ.get("CORS_ORIGINS", "http://localhost:5173").split(","),
-    allow_methods=["GET", "POST"],
+    allow_methods=["GET", "POST", "PATCH", "DELETE"],
     allow_headers=["*"],
 )
+
+
+def get_db():
+    db = dbm.session()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+def require_job_secret(x_job_secret: str | None = Header(None)):
+    secret = os.environ.get("JOB_SECRET")
+    if not secret:
+        raise HTTPException(503, "JOB_SECRET non configuré sur le serveur")
+    if not x_job_secret or not hmac.compare_digest(x_job_secret, secret):
+        raise HTTPException(401, "Secret invalide")
 
 
 @app.get("/api/health")
@@ -55,7 +89,10 @@ def meta():
         "rules_as_of": ds.transit_rules()["as_of"],
         "disclaimer": ds.transit_rules()["disclaimer"],
         "budget_destinations": sorted(ds.budget_presets()["destinations"]),
-        "provider": "duffel" if os.environ.get("DUFFEL_ACCESS_TOKEN") else "demo",
+        "provider": available_provider_name(),
+        "live_prices": available_provider_name() == "google_flights" or os.environ.get("DUFFEL_ACCESS_TOKEN", "").startswith("duffel_live"),
+        "telegram": telegram.enabled(),
+        "max_active_watches": MAX_ACTIVE_WATCHES,
     }
 
 
@@ -95,15 +132,14 @@ async def analyze_google_flights(req: GoogleFlightsRequest):
 
 
 @app.post("/api/search")
-async def search(req: SearchRequest, hide_risky: bool = False):
+async def search(req: SearchRequest, hide_risky: bool = False, db=Depends(get_db)):
     try:
-        provider = get_provider(req.provider)
-        itineraries = await provider.search(req)
+        provider, result, cached = await search_service.search(db, req)
     except ProviderError as exc:
         raise HTTPException(400, str(exc)) from exc
     rates = await eur_rates()
     results = []
-    for it in itineraries:
+    for it in result.itineraries:
         try:
             analysis = analyze(req.profile, it)
         except ValueError:
@@ -118,7 +154,146 @@ async def search(req: SearchRequest, hide_risky: bool = False):
             continue
         results.append(analysis)
     results.sort(key=lambda a: (a.price is None, a.price or 0))
-    return {"provider": provider.name, "count": len(results), "results": results}
+    return {
+        "provider": provider.name,
+        "live_prices": provider.live_prices,
+        "cached": cached,
+        "count": len(results),
+        "results": results,
+        "insights": result.insights.as_dict() if result.insights else None,
+    }
+
+
+# --------------------------------------------------------------------------- suivis de prix
+
+
+def _watch_or_404(db, token: str) -> dbm.Watch:
+    w = dbm.get_watch(db, token)
+    if w is None:
+        raise HTTPException(404, "Suivi introuvable")
+    return w
+
+
+@app.post("/api/watches", status_code=201)
+async def create_watch(req: WatchCreate, db=Depends(get_db)):
+    from sqlalchemy import func, select
+
+    if date.fromisoformat(req.outbound_date) <= date.today():
+        raise HTTPException(422, "La date de départ doit être dans le futur.")
+    active = db.scalar(select(func.count()).select_from(dbm.Watch).where(dbm.Watch.active.is_(True)))
+    if active >= MAX_ACTIVE_WATCHES:
+        raise HTTPException(429, f"Nombre maximal de suivis actifs atteint ({MAX_ACTIVE_WATCHES}) pour rester dans le quota gratuit de recherches.")
+    for code in (req.origin, req.destination):
+        if ds.airport(code) is None:
+            raise HTTPException(422, f"Code aéroport inconnu : {code}")
+    w = dbm.Watch(
+        origin=req.origin,
+        destination=req.destination,
+        outbound_date=req.outbound_date,
+        return_date=req.return_date,
+        currency=req.currency,
+        passport=req.profile.passport,
+        residence=req.profile.residence,
+        documents=req.profile.documents,
+        target_price=req.target_price,
+        only_safe=req.only_safe,
+    )
+    db.add(w)
+    db.commit()
+    error = None
+    try:
+        await tracking.check_watch(db, w)
+    except ProviderError as exc:
+        error = str(exc)
+    view = tracking.watch_view(db, w)
+    view["first_check_error"] = error
+    return view
+
+
+@app.get("/api/watches/{token}")
+def get_watch(token: str, db=Depends(get_db)):
+    return tracking.watch_view(db, _watch_or_404(db, token))
+
+
+@app.patch("/api/watches/{token}")
+def update_watch(token: str, req: WatchUpdate, db=Depends(get_db)):
+    w = _watch_or_404(db, token)
+    if "target_price" in req.model_fields_set:
+        w.target_price = req.target_price
+    if req.active is not None:
+        w.active = req.active
+    if req.only_safe is not None:
+        w.only_safe = req.only_safe
+    db.commit()
+    return tracking.watch_view(db, w)
+
+
+@app.delete("/api/watches/{token}", status_code=204)
+def delete_watch(token: str, db=Depends(get_db)):
+    db.delete(_watch_or_404(db, token))
+    db.commit()
+
+
+@app.post("/api/watches/{token}/check")
+async def check_now(token: str, db=Depends(get_db)):
+    w = _watch_or_404(db, token)
+    if w.last_checked_at and dbm.utcnow() - w.last_checked_at < timedelta(hours=MANUAL_CHECK_HOURS):
+        raise HTTPException(429, f"Dernier relevé il y a moins de {MANUAL_CHECK_HOURS:g} h : le suivi se met à jour automatiquement chaque jour.")
+    try:
+        await tracking.check_watch(db, w)
+    except ProviderError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return tracking.watch_view(db, w)
+
+
+@app.get("/api/model")
+def model_info(db=Depends(get_db)):
+    m = predict.latest_model(db)
+    usage = dbm.usage_this_month(db, "google_flights")
+    base = {"search_usage_this_month": usage, "search_monthly_limit": search_service.monthly_limit("google_flights")}
+    if m is None:
+        return {**base, "trained": False}
+    return {**base, "trained": True, "trained_at": m.trained_at.isoformat(), "n_samples": m.n_samples, "metrics": m.metrics}
+
+
+# --------------------------------------------------------------------------- tâches planifiées (GitHub Actions)
+
+
+@app.post("/api/jobs/collect", dependencies=[Depends(require_job_secret)])
+async def job_collect(db=Depends(get_db)):
+    summary = await tracking.run_collection(db)
+    latest = predict.latest_model(db)
+    if latest is None or dbm.utcnow() - latest.trained_at > timedelta(days=7):
+        summary["training"] = predict.train(db)
+    return summary
+
+
+@app.post("/api/jobs/train", dependencies=[Depends(require_job_secret)])
+def job_train(db=Depends(get_db)):
+    return predict.train(db)
+
+
+@app.post("/api/jobs/telegram-setup", dependencies=[Depends(require_job_secret)])
+async def job_telegram_setup():
+    base_url = os.environ.get("APP_URL")
+    secret = os.environ.get("TELEGRAM_WEBHOOK_SECRET")
+    if not (telegram.enabled() and base_url and secret):
+        raise HTTPException(503, "TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET et APP_URL sont nécessaires")
+    res = await telegram.call("setWebhook", {"url": f"{base_url.rstrip('/')}/api/telegram/webhook", "secret_token": secret, "allowed_updates": ["message"]})
+    await telegram.call(
+        "setMyCommands",
+        {"commands": [{"command": "suivis", "description": "Voir mes suivis"}, {"command": "stop", "description": "Arrêter un suivi"}, {"command": "aide", "description": "Aide"}]},
+    )
+    return res
+
+
+@app.post("/api/telegram/webhook")
+async def telegram_webhook(request: Request, x_telegram_bot_api_secret_token: str | None = Header(None), db=Depends(get_db)):
+    secret = os.environ.get("TELEGRAM_WEBHOOK_SECRET")
+    if not secret or not x_telegram_bot_api_secret_token or not hmac.compare_digest(x_telegram_bot_api_secret_token, secret):
+        raise HTTPException(401, "Secret invalide")
+    await telegram.handle_update(db, await request.json())
+    return {"ok": True}
 
 
 @app.get("/api/rates")

@@ -3,7 +3,7 @@
 Le paramètre `tfs` d'une URL Google Flights est un message Protocol Buffers encodé en base64 (URL-safe).
 Structure observée (non documentée par Google, donc décodage défensif) :
 
-    1: version (varint)          2: type de voyage (1 = aller-retour, 2 = aller simple, 3 = multi-destinations)
+    1, 2: en-tête (varints, valeurs constantes observées : 28 et 2)
     3: trajet (répété)
         2: date "AAAA-MM-JJ"
         4: segment choisi (répété) -> 1: origine, 2: date, 3: destination, 5: compagnie, 6: numéro de vol
@@ -163,3 +163,41 @@ async def itinerary_from_url(url: str) -> Itinerary:
     if host in ("g.co", "goo.gl"):
         url = await resolve_short_link(url)
     return decode_tfs(extract_tfs(url))
+
+
+# --------------------------------------------------------------------------- encodage (lien de recherche)
+
+
+def _enc_varint(n: int) -> bytes:
+    out = b""
+    while True:
+        b = n & 0x7F
+        n >>= 7
+        if n:
+            out += bytes([b | 0x80])
+        else:
+            return out + bytes([b])
+
+
+def _field(num: int, value: int | bytes) -> bytes:
+    if isinstance(value, int):
+        return _enc_varint(num << 3) + _enc_varint(value)
+    return _enc_varint(num << 3 | 2) + _enc_varint(len(value)) + value
+
+
+def _place_msg(code: str) -> bytes:
+    return _field(1, 1) + _field(2, code.encode())
+
+
+def encode_search_url(origin: str, destination: str, outbound_date: str, return_date: str | None = None, currency: str = "TRY") -> str:
+    """Construit un lien Google Flights qui ouvre directement la recherche (aller simple ou aller-retour)."""
+
+    def leg(date: str, a: str, b: str) -> bytes:
+        return _field(2, date.encode()) + _field(13, _place_msg(a)) + _field(14, _place_msg(b))
+
+    msg = _field(1, 28) + _field(2, 2) + _field(3, leg(outbound_date, origin, destination))
+    if return_date:
+        msg += _field(3, leg(return_date, destination, origin))
+    msg += _field(8, 1) + _field(9, 1) + _field(14, 1) + _field(16, _field(1, (1 << 64) - 1)) + _field(19, 1)
+    tfs = base64.urlsafe_b64encode(msg).decode().rstrip("=")
+    return f"https://www.google.com/travel/flights/search?tfs={tfs}&curr={currency}&hl=fr"

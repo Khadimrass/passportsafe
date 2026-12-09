@@ -190,3 +190,25 @@ class BudgetRequest(BaseModel):
     safety_margin_pct: float = Field(10, ge=0, le=100)
     target_currency: str = "TRY"
     months_to_save: int | None = Field(None, ge=1, le=60)
+
+
+class WatchCreate(BaseModel):
+    profile: Profile
+    origin: str = Field(..., min_length=3, max_length=3)
+    destination: str = Field(..., min_length=3, max_length=3)
+    outbound_date: str = Field(..., pattern=r"^\d{4}-\d{2}-\d{2}$")
+    return_date: str | None = Field(None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+    currency: str = Field("TRY", min_length=3, max_length=3)
+    target_price: float | None = Field(None, gt=0)
+    only_safe: bool = True
+
+    @field_validator("origin", "destination", "currency")
+    @classmethod
+    def _upper(cls, v):
+        return v.upper()
+
+
+class WatchUpdate(BaseModel):
+    target_price: float | None = Field(None, gt=0)
+    active: bool | None = None
+    only_safe: bool | None = None

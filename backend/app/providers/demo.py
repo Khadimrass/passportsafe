@@ -15,7 +15,7 @@ from zoneinfo import ZoneInfo
 
 from .. import datastore as ds
 from ..models import Itinerary, Journey, SearchRequest, Segment
-from .base import ProviderError
+from .base import ProviderError, ProviderResult
 
 DATA = json.loads((Path(__file__).with_name("demo_data.json")).read_text(encoding="utf-8"))
 
@@ -73,8 +73,9 @@ def build_journey(origin: str, destination: str, offer: dict) -> Journey:
 
 class DemoProvider:
     name = "demo"
+    live_prices = False
 
-    async def search(self, req: SearchRequest) -> list[Itinerary]:
+    async def search(self, req: SearchRequest) -> ProviderResult:
         route = DATA["routes"].get(f"{req.origin}-{req.destination}")
         if route is None:
             raise ProviderError("Mode démo : seule la route IST → TNR est disponible. Ajoute une clé DUFFEL_ACCESS_TOKEN pour chercher n'importe quel trajet.")
@@ -89,4 +90,4 @@ class DemoProvider:
                     note=f"Exemple relevé le {DATA['observed_on']} ({route['search']}). Prix aller-retour ; seul l'aller est détaillé, horaires d'escale estimés.",
                 )
             )
-        return out
+        return ProviderResult(itineraries=out)
