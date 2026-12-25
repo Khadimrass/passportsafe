@@ -1,8 +1,11 @@
 import { useState } from "react";
 import { api } from "../api";
 import type { Analysis, Profile, SegmentInput } from "../types";
-import { AirportInput } from "./AirportInput";
+import { AirportInput } from "./fields";
+import { usePhase } from "../usePhase";
+import { ActionButton } from "./ActionButton";
 import { AnalysisView } from "./AnalysisView";
+import { AnalysisBones } from "./Bones";
 
 interface JourneyInput {
   segments: SegmentInput[];
@@ -23,7 +26,7 @@ export function BuilderTab({ profile }: { profile: Profile }) {
   ]);
   const [result, setResult] = useState<Analysis | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [phase, run] = usePhase();
 
   const updateSegment = (j: number, s: number, patch: Partial<SegmentInput>) =>
     setJourneys(journeys.map((jr, ji) => (ji !== j ? jr : { ...jr, segments: jr.segments.map((sg, si) => (si === s ? { ...sg, ...patch } : sg)) })));
@@ -43,15 +46,14 @@ export function BuilderTab({ profile }: { profile: Profile }) {
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setLoading(true);
     setError(null);
+    setResult(null);
+    if (journeys.some((j) => j.segments.some((s) => !s.origin || !s.destination))) return setError("Choisis l'aéroport de départ et d'arrivée de chaque vol.");
     try {
-      setResult(await api.analyzeItinerary(profile, journeys));
+      await run(async () => setResult(await api.analyzeItinerary(profile, journeys)));
     } catch (err) {
       setResult(null);
       setError((err as Error).message);
-    } finally {
-      setLoading(false);
     }
   };
 
@@ -67,8 +69,8 @@ export function BuilderTab({ profile }: { profile: Profile }) {
             <legend>{j === 0 ? "Aller" : "Retour"}</legend>
             {jr.segments.map((s, si) => (
               <div key={si} className="builder__row">
-                <AirportInput label="De" value={s.origin} onChange={(origin) => updateSegment(j, si, { origin })} required />
-                <AirportInput label="À" value={s.destination} onChange={(destination) => updateSegment(j, si, { destination })} required />
+                <AirportInput label="De" value={s.origin} onChange={(origin) => updateSegment(j, si, { origin })} />
+                <AirportInput label="À" value={s.destination} onChange={(destination) => updateSegment(j, si, { destination })} />
                 <label className="field">
                   <span className="field__label">Départ (heure locale)</span>
                   <input type="datetime-local" value={s.departure} onChange={(e) => updateSegment(j, si, { departure: e.target.value })} />
@@ -89,10 +91,10 @@ export function BuilderTab({ profile }: { profile: Profile }) {
               </div>
             ))}
             <div className="builder__foot">
-              <button type="button" className="button button--ghost" onClick={() => addSegment(j)}>
+              <button type="button" className="act button button--ghost" onClick={() => addSegment(j)}>
                 Ajouter une correspondance
               </button>
-              <label className="toggle">
+              <label className="tick toggle">
                 <input
                   type="checkbox"
                   checked={!jr.single_ticket}
@@ -110,17 +112,22 @@ export function BuilderTab({ profile }: { profile: Profile }) {
         ))}
         <div className="form__actions">
           {journeys.length === 1 && (
-            <button type="button" className="button button--ghost" onClick={addReturn}>
+            <button type="button" className="act button button--ghost" onClick={addReturn}>
               Ajouter le retour
             </button>
           )}
-          <button className="button" disabled={loading}>
-            {loading ? "Analyse en cours…" : "Analyser cet itinéraire"}
-          </button>
+          <ActionButton className="button" phase={phase} busy="Analyse en cours…" done="Itinéraire analysé">
+            Analyser cet itinéraire
+          </ActionButton>
         </div>
       </form>
       {error && <p className="error" role="alert">{error}</p>}
-      {result && <AnalysisView analysis={result} />}
+      {phase === "busy" && <AnalysisBones text="Je vérifie chaque escale…" />}
+      {result && (
+        <div className="arrive">
+          <AnalysisView analysis={result} />
+        </div>
+      )}
     </div>
   );
 }

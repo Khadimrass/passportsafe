@@ -2,7 +2,9 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
 import { day, money } from "../format";
 import type { Meta, Profile, WatchPrefill, WatchView } from "../types";
-import { AirportInput } from "./AirportInput";
+import { AirportInput, CurrencyField } from "./fields";
+import { usePhase } from "../usePhase";
+import { ActionButton } from "./ActionButton";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { PriceChart } from "./PriceChart";
 
@@ -48,7 +50,7 @@ export function WatchTab({ meta, profile, prefill }: Props) {
     only_safe: true,
   });
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [phase, run] = usePhase();
 
   const refresh = useCallback(async (list: string[]) => {
     const entries = await Promise.all(
@@ -76,13 +78,18 @@ export function WatchTab({ meta, profile, prefill }: Props) {
 
   const create = async (e: React.FormEvent) => {
     e.preventDefault();
-    setBusy(true);
     setError(null);
     try {
-      const w = await api.createWatch(profile, {
-        ...form,
-        target_price: form.target_price === "" ? null : Number(form.target_price),
+      let created: WatchView | undefined;
+      await run(async () => {
+        created = await api.createWatch(profile, {
+          ...form,
+          target_price: form.target_price === "" ? null : Number(form.target_price),
+        });
       });
+      if (!created) return;
+      const w = created;
+      await new Promise((r) => setTimeout(r, 700)); // le temps de voir « Suivi créé » avant de changer d'écran
       const next = [w.token, ...tokens];
       setTokens(next);
       saveTokens(next);
@@ -92,8 +99,6 @@ export function WatchTab({ meta, profile, prefill }: Props) {
       if (w.first_check_error) setError(`Suivi créé, mais le premier relevé a échoué : ${w.first_check_error}`);
     } catch (err) {
       setError((err as Error).message);
-    } finally {
-      setBusy(false);
     }
   };
 
@@ -117,14 +122,20 @@ export function WatchTab({ meta, profile, prefill }: Props) {
           {tokens.map((t) => {
             const w = watches[t];
             return (
-              <button key={t} type="button" className={`watchlist__item ${t === selected && !creating ? "is-active" : ""}`} onClick={() => { setSelected(t); setCreating(false); }}>
-                <strong>{w ? `${w.origin} → ${w.destination}` : "…"}</strong>
-                <span>{w ? `${day(w.outbound_date)}${w.active ? "" : ", arrêté"}` : ""}</span>
-                <span>{w ? money(tracked(w), w.currency) : ""}</span>
+              <button key={t} type="button" className={`act watchlist__item ${t === selected && !creating ? "is-active" : ""}`} onClick={() => { setSelected(t); setCreating(false); }}>
+                {w ? (
+                  <>
+                    <strong>{`${w.origin} → ${w.destination}`}</strong>
+                    <span>{`${day(w.outbound_date)}${w.active ? "" : ", arrêté"}`}</span>
+                    <span>{money(tracked(w), w.currency)}</span>
+                  </>
+                ) : (
+                  [72, 55, 62].map((width, i) => <i key={i} aria-hidden="true" className="bone" style={{ width, height: 16, marginBlock: 3 }} />)
+                )}
               </button>
             );
           })}
-          <button type="button" className={`watchlist__item watchlist__item--new ${creating ? "is-active" : ""}`} onClick={() => setCreating(true)}>
+          <button type="button" className={`act watchlist__item watchlist__item--new ${creating ? "is-active" : ""}`} onClick={() => setCreating(true)}>
             Nouveau suivi
           </button>
         </nav>
@@ -134,8 +145,8 @@ export function WatchTab({ meta, profile, prefill }: Props) {
 
       {creating && (
         <form onSubmit={create} className="form form--grid">
-          <AirportInput label="Départ" value={form.origin} onChange={(origin) => setForm({ ...form, origin })} required />
-          <AirportInput label="Arrivée" value={form.destination} onChange={(destination) => setForm({ ...form, destination })} required />
+          <AirportInput label="Départ" value={form.origin} onChange={(origin) => setForm({ ...form, origin })} />
+          <AirportInput label="Arrivée" value={form.destination} onChange={(destination) => setForm({ ...form, destination })} />
           <label className="field">
             <span className="field__label">Aller le</span>
             <input type="date" required value={form.outbound_date} onChange={(e) => setForm({ ...form, outbound_date: e.target.value })} />
@@ -144,25 +155,18 @@ export function WatchTab({ meta, profile, prefill }: Props) {
             <span className="field__label">Retour le</span>
             <input type="date" value={form.return_date} onChange={(e) => setForm({ ...form, return_date: e.target.value })} />
           </label>
-          <label className="field field--narrow">
-            <span className="field__label">Devise</span>
-            <select value={form.currency} onChange={(e) => setForm({ ...form, currency: e.target.value })}>
-              {CURRENCIES.map((c) => (
-                <option key={c}>{c}</option>
-              ))}
-            </select>
-          </label>
+          <CurrencyField label="Devise" value={form.currency} options={CURRENCIES} onChange={(currency) => setForm({ ...form, currency })} />
           <label className="field">
             <span className="field__label">Prix cible (facultatif)</span>
             <input type="number" min={1} value={form.target_price} placeholder="ex. 45000" onChange={(e) => setForm({ ...form, target_price: e.target.value })} />
           </label>
-          <label className="toggle">
+          <label className="tick toggle">
             <input type="checkbox" checked={form.only_safe} onChange={(e) => setForm({ ...form, only_safe: e.target.checked })} />
             Ne suivre que les vols sans visa de transit pour mon passeport
           </label>
-          <button className="button" disabled={busy}>
-            {busy ? "Premier relevé en cours…" : "Suivre ce trajet"}
-          </button>
+          <ActionButton className="button" phase={phase} busy="Premier relevé en cours…" done="Suivi créé">
+            Suivre ce trajet
+          </ActionButton>
         </form>
       )}
 
@@ -189,28 +193,30 @@ const DECISION_TONE = { buy: "go", wait: "todo", watch: "neutral" } as const;
 function WatchDetail({ watch: w, onChange, onDeleted, onError }: { watch: WatchView; onChange: (w: WatchView) => void; onDeleted: () => void; onError: (m: string | null) => void }) {
   const [target, setTarget] = useState(w.target_price?.toString() ?? "");
   const [confirming, setConfirming] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [pricing, runPrice] = usePhase();
+  const [saving, runSave] = usePhase();
+  const [other, runOther] = usePhase(0);
+  const busy = [pricing, saving, other].includes("busy");
   const price = tracked(w);
   const rec = w.recommendation;
   const best = w.latest?.best_safe;
 
   useEffect(() => setTarget(w.target_price?.toString() ?? ""), [w.token, w.target_price]);
 
-  const run = async (fn: () => Promise<WatchView | void>) => {
-    setBusy(true);
+  const send = async (via: typeof runOther, fn: () => Promise<WatchView | void>) => {
     onError(null);
     try {
-      const res = await fn();
-      if (res) onChange(res);
+      await via(async () => {
+        const res = await fn();
+        if (res) onChange(res);
+      });
     } catch (err) {
       onError((err as Error).message);
-    } finally {
-      setBusy(false);
     }
   };
 
   return (
-    <article className="watch">
+    <article className="watch arrive" key={w.token}>
       <header className="watch__head">
         <div>
           <p className="watch__route">
@@ -255,36 +261,36 @@ function WatchDetail({ watch: w, onChange, onDeleted, onError }: { watch: WatchV
         {w.telegram_linked ? (
           <p className="watch__telegram">Alertes Telegram activées pour ce suivi.</p>
         ) : w.telegram_link ? (
-          <a className="button" href={w.telegram_link} target="_blank" rel="noreferrer">
+          <a className="act button" href={w.telegram_link} target="_blank" rel="noreferrer">
             Recevoir les alertes sur Telegram
           </a>
         ) : null}
-        <a className="button button--ghost" href={w.google_flights_url} target="_blank" rel="noreferrer">
+        <a className="act button button--ghost" href={w.google_flights_url} target="_blank" rel="noreferrer">
           Ouvrir sur Google Flights
         </a>
-        <button type="button" className="button button--ghost" disabled={busy} onClick={() => run(() => api.checkWatch(w.token))}>
+        <ActionButton type="button" className="button button--ghost" phase={pricing} busy="Relevé en cours…" done="Prix à jour" disabled={busy} onClick={() => send(runPrice, () => api.checkWatch(w.token))}>
           Relever le prix maintenant
-        </button>
+        </ActionButton>
       </div>
 
       <form
         className="watch__target"
         onSubmit={(e) => {
           e.preventDefault();
-          run(() => api.updateWatch(w.token, { target_price: target === "" ? null : Number(target) }));
+          send(runSave, () => api.updateWatch(w.token, { target_price: target === "" ? null : Number(target) }));
         }}
       >
         <label className="field">
           <span className="field__label">Prix cible ({w.currency})</span>
           <input type="number" min={1} value={target} onChange={(e) => setTarget(e.target.value)} placeholder="Aucun" />
         </label>
-        <button className="button button--ghost" disabled={busy}>
+        <ActionButton className="button button--ghost" phase={saving} busy="Envoi…" done="Enregistré" disabled={busy}>
           Enregistrer
-        </button>
+        </ActionButton>
       </form>
 
       <div className="watch__danger">
-        <button type="button" className="link-button" disabled={busy} onClick={() => run(() => api.updateWatch(w.token, { active: !w.active }))}>
+        <button type="button" className="link-button" disabled={busy} onClick={() => send(runOther, () => api.updateWatch(w.token, { active: !w.active }))}>
           {w.active ? "Mettre en pause" : "Reprendre le suivi"}
         </button>
         <button
@@ -305,7 +311,7 @@ function WatchDetail({ watch: w, onChange, onDeleted, onError }: { watch: WatchV
           onCancel={() => setConfirming(false)}
           onConfirm={() => {
             setConfirming(false);
-            run(async () => {
+            send(runOther, async () => {
               await api.deleteWatch(w.token);
               onDeleted();
             });

@@ -2,8 +2,11 @@ import { useState } from "react";
 import { api } from "../api";
 import { money } from "../format";
 import type { Analysis, BudgetPrefill, Meta, PriceInsights, Profile, WatchPrefill } from "../types";
-import { AirportInput } from "./AirportInput";
+import { AirportInput, CurrencyField } from "./fields";
+import { usePhase } from "../usePhase";
+import { ActionButton } from "./ActionButton";
 import { AnalysisView } from "./AnalysisView";
+import { AnalysisBones } from "./Bones";
 
 interface Props {
   meta: Meta;
@@ -23,22 +26,22 @@ export function SearchTab({ meta, profile, onUsePrice, onFollow }: Props) {
   const [insights, setInsights] = useState<PriceInsights | null>(null);
   const [cached, setCached] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [phase, run] = usePhase();
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setLoading(true);
     setError(null);
+    setResults(null);
     try {
-      const res = await api.search(profile, q, hideRisky);
-      setResults(res.results);
-      setInsights(res.insights);
-      setCached(res.cached);
+      await run(async () => {
+        const res = await api.search(profile, q, hideRisky);
+        setResults(res.results);
+        setInsights(res.insights);
+        setCached(res.cached);
+      });
     } catch (err) {
       setResults(null);
       setError((err as Error).message);
-    } finally {
-      setLoading(false);
     }
   };
 
@@ -54,8 +57,8 @@ export function SearchTab({ meta, profile, onUsePrice, onFollow }: Props) {
         <p className="help">Prix en direct de Google Flights. Chaque nouvelle recherche compte dans le quota gratuit du mois : les résultats sont gardés 6 heures.</p>
       )}
       <form onSubmit={submit} className="form form--grid">
-        <AirportInput label="Départ" value={q.origin} onChange={(origin) => setQ({ ...q, origin })} required />
-        <AirportInput label="Arrivée" value={q.destination} onChange={(destination) => setQ({ ...q, destination })} required />
+        <AirportInput label="Départ" value={q.origin} onChange={(origin) => setQ({ ...q, origin })} />
+        <AirportInput label="Arrivée" value={q.destination} onChange={(destination) => setQ({ ...q, destination })} />
         <label className="field">
           <span className="field__label">Aller le</span>
           <input type="date" required value={q.departure_date} onChange={(e) => setQ({ ...q, departure_date: e.target.value })} />
@@ -64,34 +67,28 @@ export function SearchTab({ meta, profile, onUsePrice, onFollow }: Props) {
           <span className="field__label">Retour le</span>
           <input type="date" value={q.return_date} onChange={(e) => setQ({ ...q, return_date: e.target.value })} />
         </label>
-        <label className="field">
-          <span className="field__label">Prix en</span>
-          <select value={q.currency} onChange={(e) => setQ({ ...q, currency: e.target.value })}>
-            {CURRENCIES.map((c) => (
-              <option key={c}>{c}</option>
-            ))}
-          </select>
-        </label>
-        <label className="toggle">
+        <CurrencyField label="Prix en" value={q.currency} options={CURRENCIES} onChange={(currency) => setQ({ ...q, currency })} />
+        <label className="tick toggle">
           <input type="checkbox" checked={hideRisky} onChange={(e) => setHideRisky(e.target.checked)} />
           Masquer les vols qui exigent un visa de transit
         </label>
-        <button className="button" disabled={loading}>
-          {loading ? "Recherche…" : "Chercher des vols"}
-        </button>
+        <ActionButton className="button" phase={phase} busy="Recherche…" done="C'est trouvé">
+          Chercher des vols
+        </ActionButton>
       </form>
       {error && <p className="error" role="alert">{error}</p>}
+      {phase === "busy" && <AnalysisBones count={3} text="Je compare les vols et je vérifie chaque escale pour ton passeport…" />}
       {results && results.length === 0 && (
         <p className="empty">Aucun vol sans risque pour ton passeport sur ces dates. Décoche le filtre pour voir toutes les offres.</p>
       )}
       {results && results.length > 0 && (
-        <div className="results">
+        <div className="results arrive">
           <div className="results__head">
             <p className="results__count">
               {results.length} vol{results.length > 1 ? "s" : ""}, du moins cher au plus cher{cached ? " (résultats de moins de 6 h)" : ""}. Le
               tampon indique ce que ton passeport implique sur chaque trajet.
             </p>
-            <button type="button" className="button button--ghost" onClick={() => onFollow({ ...q, outbound_date: q.departure_date })}>
+            <button type="button" className="act button button--ghost" onClick={() => onFollow({ ...q, outbound_date: q.departure_date })}>
               Suivre le prix de ce trajet
             </button>
           </div>

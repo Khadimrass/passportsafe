@@ -2,8 +2,17 @@ import { useEffect, useState } from "react";
 import { api } from "../api";
 import { hostname, money } from "../format";
 import type { BudgetPrefill, BudgetResult, Meta } from "../types";
+import { usePhase } from "../usePhase";
+import { ActionButton } from "./ActionButton";
+import { CountryField, CurrencyField, Field } from "./fields";
+import { Menu } from "./Menu";
 
 const CURRENCIES = ["TRY", "EUR", "USD", "XOF", "XAF", "MAD", "GBP", "MGA"];
+
+const STYLES = [
+  { value: "petit_budget", label: "Petit budget" },
+  { value: "confort", label: "Plus confortable" },
+];
 
 interface Props {
   meta: Meta;
@@ -26,6 +35,7 @@ export function BudgetTab({ meta, prefill }: Props) {
   });
   const [result, setResult] = useState<BudgetResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [phase, run] = usePhase();
 
   useEffect(() => {
     if (prefill) {
@@ -44,8 +54,7 @@ export function BudgetTab({ meta, prefill }: Props) {
     e?.preventDefault();
     setError(null);
     try {
-      setResult(
-        await api.budget({
+      await run(async () => setResult(await api.budget({
           destination: form.destination || null,
           nights: Number(form.nights),
           flight_price: Number(form.flight_price),
@@ -57,29 +66,19 @@ export function BudgetTab({ meta, prefill }: Props) {
           safety_margin_pct: Number(form.safety_margin_pct),
           target_currency: form.target_currency,
           months_to_save: form.months_to_save === "" ? null : Number(form.months_to_save),
-        }),
-      );
+        })));
     } catch (err) {
       setResult(null);
       setError((err as Error).message);
     }
   };
 
-  const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setForm({ ...form, [k]: e.target.value });
+  const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [k]: e.target.value });
 
   return (
     <div className="tab">
       <form onSubmit={submit} className="form form--grid">
-        <label className="field">
-          <span className="field__label">Destination</span>
-          <select value={form.destination} onChange={set("destination")}>
-            {meta.countries.map((c) => (
-              <option key={c.code} value={c.code}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-        </label>
+        <CountryField label="Destination" meta={meta} value={form.destination} onChange={(destination) => setForm({ ...form, destination })} />
         <label className="field">
           <span className="field__label">Jours sur place</span>
           <input type="number" min={1} max={120} value={form.nights} onChange={set("nights")} />
@@ -88,22 +87,11 @@ export function BudgetTab({ meta, prefill }: Props) {
           <span className="field__label">Prix du vol</span>
           <input type="number" min={0} value={form.flight_price} onChange={set("flight_price")} />
         </label>
-        <label className="field field--narrow">
-          <span className="field__label">Devise du vol</span>
-          <select value={form.flight_currency} onChange={set("flight_currency")}>
-            {CURRENCIES.map((c) => (
-              <option key={c}>{c}</option>
-            ))}
-          </select>
-        </label>
+        <CurrencyField label="Devise du vol" value={form.flight_currency} options={CURRENCIES} onChange={(flight_currency) => setForm({ ...form, flight_currency })} />
         {hasPreset ? (
-          <label className="field">
-            <span className="field__label">Style de voyage</span>
-            <select value={form.style} onChange={set("style")}>
-              <option value="petit_budget">Petit budget</option>
-              <option value="confort">Plus confortable</option>
-            </select>
-          </label>
+          <Field label="Style de voyage">
+            <Menu label="Style de voyage" value={form.style} choices={STYLES} onChange={(style) => setForm({ ...form, style })} />
+          </Field>
         ) : (
           <label className="field">
             <span className="field__label">Budget par jour (€)</span>
@@ -122,23 +110,18 @@ export function BudgetTab({ meta, prefill }: Props) {
           <span className="field__label">Marge (%)</span>
           <input type="number" min={0} max={100} value={form.safety_margin_pct} onChange={set("safety_margin_pct")} />
         </label>
-        <label className="field field--narrow">
-          <span className="field__label">Afficher en</span>
-          <select value={form.target_currency} onChange={set("target_currency")}>
-            {CURRENCIES.map((c) => (
-              <option key={c}>{c}</option>
-            ))}
-          </select>
-        </label>
+        <CurrencyField label="Afficher en" value={form.target_currency} options={CURRENCIES} onChange={(target_currency) => setForm({ ...form, target_currency })} />
         <label className="field">
           <span className="field__label">Épargner sur (mois)</span>
           <input type="number" min={1} max={60} value={form.months_to_save} onChange={set("months_to_save")} />
         </label>
-        <button className="button">Calculer le budget</button>
+        <ActionButton className="button" phase={phase} busy="Calcul…" done="Budget prêt">
+          Calculer le budget
+        </ActionButton>
       </form>
       {error && <p className="error" role="alert">{error}</p>}
       {result && (
-        <div className="budget">
+        <div className="budget arrive">
           <table className="budget__table">
             <tbody>
               {result.lines.map((l) => (

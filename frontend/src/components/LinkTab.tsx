@@ -1,25 +1,26 @@
 import { useState } from "react";
 import { api } from "../api";
 import type { Analysis, Profile } from "../types";
+import { usePhase } from "../usePhase";
+import { ActionButton } from "./ActionButton";
 import { AnalysisView } from "./AnalysisView";
+import { AnalysisBones } from "./Bones";
 
 export function LinkTab({ profile }: { profile: Profile }) {
   const [url, setUrl] = useState("");
   const [result, setResult] = useState<Analysis | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [phase, run] = usePhase();
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setLoading(true);
     setError(null);
+    setResult(null);
     try {
-      setResult(await api.analyzeLink(profile, url));
+      await run(async () => setResult(await api.analyzeLink(profile, url)));
     } catch (err) {
       setResult(null);
       setError((err as Error).message);
-    } finally {
-      setLoading(false);
     }
   };
 
@@ -40,12 +41,17 @@ export function LinkTab({ profile }: { profile: Profile }) {
           Sur Google Flights, choisis ton vol aller puis ton vol retour. Quand la page « Options de réservation » s'affiche,
           copie l'adresse de la page et colle-la ici.
         </p>
-        <button className="button" disabled={loading || !url.trim()}>
-          {loading ? "Analyse en cours…" : "Analyser ce vol"}
-        </button>
+        <ActionButton className="button" phase={phase} busy="Analyse en cours…" done="Vol analysé" disabled={!url.trim()}>
+          Analyser ce vol
+        </ActionButton>
       </form>
       {error && <p className="error" role="alert">{error}</p>}
-      {result && <AnalysisView analysis={result} />}
+      {phase === "busy" && <AnalysisBones text="Je décode le lien et je vérifie chaque escale…" />}
+      {result && (
+        <div className="arrive">
+          <AnalysisView analysis={result} />
+        </div>
+      )}
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "./api";
+import { PageBones } from "./components/Bones";
 import { BudgetTab } from "./components/BudgetTab";
 import { BuilderTab } from "./components/BuilderTab";
 import { LinkTab } from "./components/LinkTab";
@@ -65,7 +66,7 @@ export default function App() {
 
       <main className="main">
         {error && <p className="error" role="alert">{error}</p>}
-        {!meta && !error && <p className="loading">Chargement…</p>}
+        {!meta && !error && <PageBones />}
         {meta && (
           <>
             <ProfileBar meta={meta} profile={profile} onChange={setProfile} />
