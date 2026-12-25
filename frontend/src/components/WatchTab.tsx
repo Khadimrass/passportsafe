@@ -3,6 +3,7 @@ import { api } from "../api";
 import { day, money } from "../format";
 import type { Meta, Profile, WatchPrefill, WatchView } from "../types";
 import { AirportInput } from "./AirportInput";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { PriceChart } from "./PriceChart";
 
 const STORAGE_KEY = "passportsafe.watches";
@@ -187,6 +188,7 @@ const DECISION_TONE = { buy: "go", wait: "todo", watch: "neutral" } as const;
 
 function WatchDetail({ watch: w, onChange, onDeleted, onError }: { watch: WatchView; onChange: (w: WatchView) => void; onDeleted: () => void; onError: (m: string | null) => void }) {
   const [target, setTarget] = useState(w.target_price?.toString() ?? "");
+  const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const price = tracked(w);
   const rec = w.recommendation;
@@ -289,13 +291,27 @@ function WatchDetail({ watch: w, onChange, onDeleted, onError }: { watch: WatchV
           type="button"
           className="link-button"
           disabled={busy}
-          onClick={() => {
-            if (window.confirm("Supprimer ce suivi et son historique ?")) run(async () => { await api.deleteWatch(w.token); onDeleted(); });
-          }}
+          onClick={() => setConfirming(true)}
         >
           Supprimer le suivi
         </button>
       </div>
+
+      {confirming && (
+        <ConfirmDialog
+          title={`Supprimer le suivi ${w.origin} → ${w.destination} ?`}
+          text="Les relevés de prix et les alertes de ce suivi seront effacés. Cette action est définitive."
+          action="Supprimer"
+          onCancel={() => setConfirming(false)}
+          onConfirm={() => {
+            setConfirming(false);
+            run(async () => {
+              await api.deleteWatch(w.token);
+              onDeleted();
+            });
+          }}
+        />
+      )}
     </article>
   );
 }
