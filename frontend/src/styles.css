@@ -777,7 +777,7 @@ input[type="checkbox"] {
 
 .builder__row {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  grid-template-columns: 1fr 1fr;
   gap: var(--space-3);
   align-items: end;
   padding: var(--space-3) 0;
@@ -880,11 +880,19 @@ input[type="checkbox"] {
     padding-left: var(--space-16);
     flex-wrap: wrap;
   }
+  .builder__row > :nth-child(3),
+  .builder__row > :nth-child(4) {
+    grid-column: 1 / -1;
+  }
 }
 
 @media (min-width: 900px) {
   .builder__row {
-    grid-template-columns: 1fr 1fr 1.35fr 1.35fr 5.5rem auto;
+    grid-template-columns: 1fr 1fr 7rem auto;
+  }
+  /* aéroports sur une ligne, horaires sur la suivante : la date et l'heure restent lisibles */
+  .builder__row > :nth-child(3) {
+    grid-column: 1;
   }
 }
 
