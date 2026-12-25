@@ -122,25 +122,37 @@ export function AnalysisView({ analysis, compact = false, onUsePrice }: Props) {
       </header>
 
       {compact && (
-        <button type="button" className="link-button" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <button type="button" className="link-button link-button--icon" aria-expanded={open} onClick={() => setOpen(!open)}>
+          <span className={`swap ${open ? "is-second" : ""}`} aria-hidden="true">
+            <svg viewBox="0 0 16 16">
+              <path d="M8 3v10M3 8h10" />
+            </svg>
+            <svg viewBox="0 0 16 16">
+              <path d="M3 8h10" />
+            </svg>
+          </span>
           {open ? "Masquer le détail" : "Voir le détail des escales"}
         </button>
       )}
 
       {open && (
-        <div className="analysis__body">
-          {analysis.journeys.map((j, i) => (
-            <Journey key={i} journey={j} destination={i === 0 ? analysis.destination : null} />
-          ))}
-          {analysis.note && <p className="note">{analysis.note}</p>}
-          <div className="analysis__actions">
-            {onUsePrice && analysis.price != null && (
-              <button type="button" className="button button--ghost" onClick={onUsePrice}>
-                Calculer le budget avec ce vol
-              </button>
-            )}
+        <div className={compact ? "expand" : ""}>
+          <div>
+            <div className="analysis__body">
+              {analysis.journeys.map((j, i) => (
+                <Journey key={i} journey={j} destination={i === 0 ? analysis.destination : null} />
+              ))}
+              {analysis.note && <p className="note">{analysis.note}</p>}
+              <div className="analysis__actions">
+                {onUsePrice && analysis.price != null && (
+                  <button type="button" className="button button--ghost" onClick={onUsePrice}>
+                    Calculer le budget avec ce vol
+                  </button>
+                )}
+              </div>
+              <p className="disclaimer">{analysis.disclaimer}</p>
+            </div>
           </div>
-          <p className="disclaimer">{analysis.disclaimer}</p>
         </div>
       )}
     </article>
