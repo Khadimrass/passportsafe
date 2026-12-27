@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { api } from "./api";
 import { PageBones } from "./components/Bones";
 import { BudgetTab } from "./components/BudgetTab";
 import { BuilderTab } from "./components/BuilderTab";
 import { LinkTab } from "./components/LinkTab";
+import { PassportPage } from "./components/PassportPage";
 import { ProfileBar } from "./components/ProfileBar";
 import { SearchTab } from "./components/SearchTab";
 import { WatchTab } from "./components/WatchTab";
@@ -31,7 +32,19 @@ function loadProfile(): Profile {
   return { passport: "SN", residence: "TR", documents: [] };
 }
 
+// La page de passeport tient à côté du titre sur un grand écran, sinon elle passe sous le formulaire.
+const WIDE = window.matchMedia("(min-width: 1240px)");
+const useWide = () =>
+  useSyncExternalStore(
+    (changed) => {
+      WIDE.addEventListener("change", changed);
+      return () => WIDE.removeEventListener("change", changed);
+    },
+    () => WIDE.matches,
+  );
+
 export default function App() {
+  const wide = useWide();
   const [meta, setMeta] = useState<Meta | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [profile, setProfile] = useState<Profile>(loadProfile);
@@ -51,6 +64,8 @@ export default function App() {
     }
   }, [profile]);
 
+  const page = meta && <PassportPage profile={profile} country={meta.countries.find((c) => c.code === profile.passport)?.name ?? profile.passport} />;
+
   return (
     <div className="page">
       <header className="masthead">
@@ -61,6 +76,7 @@ export default function App() {
             Colle un vol, choisis ton passeport : on vérifie chaque escale (visa de transit, changement d'aéroport, escale trop
             longue) et l'entrée à destination, avant que tu paies. Puis on surveille le prix pour toi.
           </p>
+          {wide && page}
         </div>
       </header>
 
@@ -85,6 +101,7 @@ export default function App() {
             </nav>
             <div role="tabpanel">
               {tab === "link" && <LinkTab profile={profile} />}
+              {tab === "link" && !wide && page}
               {tab === "search" && (
                 <SearchTab
                   meta={meta}
