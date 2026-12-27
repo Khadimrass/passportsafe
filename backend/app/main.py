@@ -319,4 +319,5 @@ if STATIC_DIR.is_dir():
         file = (STATIC_DIR / path).resolve()
         if path and file.is_file() and STATIC_DIR.resolve() in file.parents:
             return FileResponse(file)
-        return FileResponse(STATIC_DIR / "index.html")
+        # La page est revérifiée à chaque visite : une nouvelle version se voit tout de suite.
+        return FileResponse(STATIC_DIR / "index.html", headers={"Cache-Control": "no-cache"})
