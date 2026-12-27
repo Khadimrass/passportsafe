@@ -9,7 +9,7 @@
   --line: #c9d3c6;
   --ink: #1b2140;
   --ink-soft: #4a5070;
-  --go: #2f7d4f;
+  --go: #2a7448;
   --todo: #a2650a;
   --warn: #5b3e96;
   --stop: #b3261e;
@@ -151,7 +151,7 @@ a {
 }
 
 .footer p {
-  max-width: 72ch;
+  max-width: 60ch;
   margin: 0;
 }
 
@@ -1009,9 +1009,9 @@ textarea {
 .signal {
   --signal: var(--ink-soft);
   padding: var(--space-13) var(--space-21);
-  border-left: 6px solid var(--signal);
-  background: var(--paper);
-  border-radius: 0 var(--radius-s) var(--radius-s) 0;
+  border: 1px solid color-mix(in srgb, var(--signal) 34%, transparent);
+  background: color-mix(in srgb, var(--signal) 8%, var(--paper));
+  border-radius: var(--radius-s);
 }
 
 .signal--go {
