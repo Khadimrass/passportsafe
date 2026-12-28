@@ -89,11 +89,11 @@ Without a key, the app runs in demo mode (Istanbul → Antananarivo offers noted
 cd backend && pytest -q && ruff check .
 ```
 
-The 63 tests cover real cases: Ethiopian through Addis Ababa, Aegean and Ethiopian through Athens, transit in Paris and Amsterdam with a Senegalese passport, a German airport without a transit area, separate tickets in Dubai, exemption thanks to a US visa, decoding a real Google Flights link, and the same verdicts in both languages.
+The 71 tests cover real cases: Ethiopian through Addis Ababa, Aegean and Ethiopian through Athens, transit in Paris and Amsterdam with a Senegalese passport, a German airport without a transit area, separate tickets in Dubai, exemption thanks to a US visa, decoding a real Google Flights link, and the same verdicts in both languages.
 
 ## Known limits
 
 - Visa rules change: the data shows its date and each check cites its source. Before buying, confirm with the airline (Timatic) or the embassy.
-- National ATV lists covered: France, Germany, Netherlands, Spain (official); Belgium, Luxembourg (partial); Greece (secondary source). Other Schengen countries come out as "To check" for nationalities that need a visa.
+- National ATV lists covered: France, Germany, Netherlands, Spain (official; Spanish consulates disagree on some countries, including Senegal, shown as "probably required"); Belgium, Luxembourg (partial); Greece (secondary source). Other Schengen countries come out as "To check" for nationalities that need a visa.
 - Google Flights links do not contain times: layover length is checked with the live search or manual entry.
 - The prediction model needs data: it improves as watches collect readings.

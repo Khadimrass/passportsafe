@@ -96,7 +96,7 @@ passportsafe/
 │   │   ├── rules/           règles versionnées (JSON sourcé)
 │   │   └── data/            jeux de données compactés
 │   ├── scripts/build_data.py
-│   └── tests/               63 tests (moteur, décodeur, API, suivi, ML, Telegram, langues)
+│   └── tests/               71 tests (moteur, décodeur, API, suivi, ML, Telegram, langues)
 ├── frontend/                React 18 + TypeScript + Vite, interface en français et en anglais
 ├── Dockerfile               image unique : build du frontend puis API qui le sert
 └── .github/workflows/
@@ -210,7 +210,7 @@ Variables : voir le tableau de configuration plus haut ; `CORS_ORIGINS` seulemen
 
 - Les règles de visa changent : la base indique sa date (`as_of`) et chaque vérification cite sa source.
   Avant d'acheter, confirmer avec la compagnie (Timatic) ou l'ambassade.
-- Listes nationales de VTA couvertes : France, Allemagne, Pays-Bas, Espagne (officielles) ; Belgique, Luxembourg (partielles) ;
+- Listes nationales de VTA couvertes : France, Allemagne, Pays-Bas, Espagne (officielles ; les consulats d'Espagne se contredisent sur certains pays, dont le Sénégal, affichés « probablement requis ») ; Belgique, Luxembourg (partielles) ;
   Grèce (source secondaire). Les autres pays Schengen tombent en « À vérifier » pour les nationalités soumises à visa.
 - Les liens Google Flights ne contiennent pas les horaires : la durée des escales est vérifiée avec la recherche en direct ou en saisie manuelle.
 - Le modèle de prédiction a besoin de données : il s'améliore à mesure que les suivis accumulent des relevés.
