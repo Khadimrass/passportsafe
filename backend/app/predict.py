@@ -23,6 +23,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from . import db as dbm
+from .langue import t
 
 MODEL_NAME = "buy_or_wait"
 HORIZON_DAYS = 7
@@ -55,6 +56,11 @@ class Recommendation:
 
 
 LABELS = {"buy": "Acheter maintenant", "wait": "Attendre", "watch": "Surveiller"}
+LABELS_EN = {"buy": "Buy now", "wait": "Wait", "watch": "Keep watching"}
+
+
+def label(decision: str) -> str:
+    return t(LABELS, LABELS_EN)[decision]
 
 
 # --------------------------------------------------------------------------- séries et variables
@@ -184,19 +190,26 @@ def latest_model(db: Session) -> dbm.TrainedModel | None:
 def rules_recommendation(price: float, days_to_departure: int, price_level: str | None, typical_low: float | None, slope_7: float | None) -> Recommendation:
     reasons = []
     if days_to_departure <= 21:
-        reasons.append(f"Départ dans {days_to_departure} jours : les prix baissent rarement aussi près du départ.")
-        return Recommendation("buy", LABELS["buy"], None, "rules", reasons)
+        reasons.append(
+            t(
+                f"Départ dans {days_to_departure} jours : les prix baissent rarement aussi près du départ.",
+                f"Departure in {days_to_departure} days: prices rarely drop this close to departure.",
+            )
+        )
+        return Recommendation("buy", label("buy"), None, "rules", reasons)
     if price_level == "low" or (typical_low is not None and price <= typical_low):
-        reasons.append("Google Flights juge ce prix bas par rapport à l'habitude sur cette route.")
-        return Recommendation("buy", LABELS["buy"], None, "rules", reasons)
+        reasons.append(t("Google Flights juge ce prix bas par rapport à l'habitude sur cette route.", "Google Flights rates this price as low for this route."))
+        return Recommendation("buy", label("buy"), None, "rules", reasons)
     if price_level == "high" and days_to_departure > 45:
-        reasons.append("Prix élevé pour cette route et départ encore lointain : il reste du temps pour une baisse.")
-        return Recommendation("wait", LABELS["wait"], None, "rules", reasons)
+        reasons.append(
+            t("Prix élevé pour cette route et départ encore lointain : il reste du temps pour une baisse.", "High price for this route and departure still far off: there is time for a drop.")
+        )
+        return Recommendation("wait", label("wait"), None, "rules", reasons)
     if slope_7 is not None and slope_7 <= -0.03 and days_to_departure > 30:
-        reasons.append("Le prix baisse depuis une semaine.")
-        return Recommendation("wait", LABELS["wait"], None, "rules", reasons)
-    reasons.append("Prix dans la moyenne : continue de surveiller, tu seras alerté en cas de baisse.")
-    return Recommendation("watch", LABELS["watch"], None, "rules", reasons)
+        reasons.append(t("Le prix baisse depuis une semaine.", "The price has been falling for a week."))
+        return Recommendation("wait", label("wait"), None, "rules", reasons)
+    reasons.append(t("Prix dans la moyenne : continue de surveiller, tu seras alerté en cas de baisse.", "Average price: keep watching, you will be alerted if it drops."))
+    return Recommendation("watch", label("watch"), None, "rules", reasons)
 
 
 def recommend(
@@ -217,7 +230,9 @@ def recommend(
     if stored is None or days_left <= 14:
         rec = rules_recommendation(price, days_left, price_level, typical_low, feats["slope_7"] if idx > 0 else None)
         if stored is None:
-            rec.reasons.append("Méthode : règles simples (le modèle n'a pas encore assez de données pour être entraîné).")
+            rec.reasons.append(
+                t("Méthode : règles simples (le modèle n'a pas encore assez de données pour être entraîné).", "Method: simple rules (the model does not have enough data to be trained yet).")
+            )
         return rec
 
     bundle = pickle.loads(stored.blob)  # noqa: S301 — blob produit par notre propre entraînement
@@ -230,9 +245,21 @@ def recommend(
     else:
         decision = "watch"
     reasons = [
-        f"Probabilité d'une baisse d'au moins {int(DROP_THRESHOLD * 100)} % dans les {HORIZON_DAYS} jours : {round(p_drop * 100)} %.",
-        f"Modèle entraîné sur {stored.n_samples} observations réelles (précision sur la période test : {round(stored.metrics.get('accuracy', 0) * 100)} %).",
+        t(
+            f"Probabilité d'une baisse d'au moins {int(DROP_THRESHOLD * 100)} % dans les {HORIZON_DAYS} jours : {round(p_drop * 100)} %.",
+            f"Probability of a drop of at least {int(DROP_THRESHOLD * 100)}% within {HORIZON_DAYS} days: {round(p_drop * 100)}%.",
+        ),
+        t(
+            f"Modèle entraîné sur {stored.n_samples} observations réelles (précision sur la période test : {round(stored.metrics.get('accuracy', 0) * 100)} %).",
+            f"Model trained on {stored.n_samples} real observations (accuracy on the test period: {round(stored.metrics.get('accuracy', 0) * 100)}%).",
+        ),
     ]
     if price_level:
-        reasons.append({"low": "Google Flights juge ce prix bas.", "typical": "Google Flights juge ce prix habituel.", "high": "Google Flights juge ce prix élevé."}.get(price_level, ""))
-    return Recommendation(decision, LABELS[decision], round(max(p_drop, 1 - p_drop), 2), "model", [r for r in reasons if r], round(p_drop, 3))
+        reasons.append(
+            {
+                "low": t("Google Flights juge ce prix bas.", "Google Flights rates this price as low."),
+                "typical": t("Google Flights juge ce prix habituel.", "Google Flights rates this price as typical."),
+                "high": t("Google Flights juge ce prix élevé.", "Google Flights rates this price as high."),
+            }.get(price_level, "")
+        )
+    return Recommendation(decision, label(decision), round(max(p_drop, 1 - p_drop), 2), "model", [r for r in reasons if r], round(p_drop, 3))

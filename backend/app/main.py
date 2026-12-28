@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hmac
 import os
+import unicodedata
 from contextlib import asynccontextmanager
 from datetime import date, timedelta
 from pathlib import Path
@@ -15,12 +16,14 @@ from fastapi.staticfiles import StaticFiles
 
 from . import datastore as ds
 from . import db as dbm
-from . import predict, search_service, telegram, tracking
+from . import langue, predict, search_service, telegram, tracking
 from .budget import compute_budget
 from .engine import analyze
 from .gflights import GoogleFlightsError, itinerary_from_url
+from .langue import t
 from .models import (
     DOCUMENT_TAGS,
+    DOCUMENT_TAGS_EN,
     STATUS_RANK,
     AnalyzeRequest,
     BudgetRequest,
@@ -49,6 +52,7 @@ app = FastAPI(
     version="2.0.0",
     description="Analyse des itinéraires aériens selon le passeport (visas de transit, escales, entrée), suivi des prix, prédiction « acheter ou attendre » et alertes Telegram.",
     lifespan=lifespan,
+    dependencies=[Depends(langue.choisir)],
 )
 
 app.add_middleware(
@@ -82,10 +86,10 @@ def health():
 
 @app.get("/api/meta")
 def meta():
-    countries = sorted(({"code": c, "name": n} for c, n in ds.countries_fr().items() if c in ds.passports()), key=lambda x: x["name"])
+    countries = sorted(({"code": c, "name": n} for c, n in ds.countries().items() if c in ds.passports()), key=lambda x: x["name"])
     return {
         "countries": countries,
-        "documents": [{"code": k, "label": v} for k, v in DOCUMENT_TAGS.items()],
+        "documents": [{"code": k, "label": v} for k, v in t(DOCUMENT_TAGS, DOCUMENT_TAGS_EN).items()],
         "rules_as_of": ds.transit_rules()["as_of"],
         "disclaimer": ds.transit_rules()["disclaimer"],
         "budget_destinations": sorted(ds.budget_presets()["destinations"]),
@@ -96,17 +100,22 @@ def meta():
     }
 
 
+def _fold(text: str) -> str:
+    """Sans accents ni majuscules : « athenes » trouve Athènes."""
+    return "".join(c for c in unicodedata.normalize("NFKD", text.lower()) if not unicodedata.combining(c))
+
+
 @app.get("/api/airports")
 def search_airports(q: str = Query(..., min_length=2, max_length=40), limit: int = Query(8, le=20)):
-    q_low = q.lower()
+    q_low = _fold(q)
     results = []
     for code, ap in ds.airports().items():
         score = None
         if code.lower() == q_low:
             score = 0
-        elif ap["city"].lower().startswith(q_low):
+        elif _fold(ap["city"]).startswith(q_low):
             score = 1
-        elif q_low in ap["name"].lower() or q_low in ap["city"].lower():
+        elif q_low in _fold(ap["name"]) or q_low in _fold(ap["city"]):
             score = 2
         if score is not None:
             results.append((score, code, ap))
@@ -170,7 +179,7 @@ async def search(req: SearchRequest, hide_risky: bool = False, db=Depends(get_db
 def _watch_or_404(db, token: str) -> dbm.Watch:
     w = dbm.get_watch(db, token)
     if w is None:
-        raise HTTPException(404, "Suivi introuvable")
+        raise HTTPException(404, t("Suivi introuvable", "Watch not found"))
     return w
 
 
@@ -179,13 +188,19 @@ async def create_watch(req: WatchCreate, db=Depends(get_db)):
     from sqlalchemy import func, select
 
     if date.fromisoformat(req.outbound_date) <= date.today():
-        raise HTTPException(422, "La date de départ doit être dans le futur.")
+        raise HTTPException(422, t("La date de départ doit être dans le futur.", "The departure date must be in the future."))
     active = db.scalar(select(func.count()).select_from(dbm.Watch).where(dbm.Watch.active.is_(True)))
     if active >= MAX_ACTIVE_WATCHES:
-        raise HTTPException(429, f"Nombre maximal de suivis actifs atteint ({MAX_ACTIVE_WATCHES}) pour rester dans le quota gratuit de recherches.")
+        raise HTTPException(
+            429,
+            t(
+                f"Nombre maximal de suivis actifs atteint ({MAX_ACTIVE_WATCHES}) pour rester dans le quota gratuit de recherches.",
+                f"Maximum number of active watches reached ({MAX_ACTIVE_WATCHES}), to stay within the free search quota.",
+            ),
+        )
     for code in (req.origin, req.destination):
         if ds.airport(code) is None:
-            raise HTTPException(422, f"Code aéroport inconnu : {code}")
+            raise HTTPException(422, t(f"Code aéroport inconnu : {code}", f"Unknown airport code: {code}"))
     w = dbm.Watch(
         origin=req.origin,
         destination=req.destination,
@@ -197,6 +212,7 @@ async def create_watch(req: WatchCreate, db=Depends(get_db)):
         documents=req.profile.documents,
         target_price=req.target_price,
         only_safe=req.only_safe,
+        langue=langue.courante(),
     )
     db.add(w)
     db.commit()
@@ -238,7 +254,13 @@ def delete_watch(token: str, db=Depends(get_db)):
 async def check_now(token: str, db=Depends(get_db)):
     w = _watch_or_404(db, token)
     if w.last_checked_at and dbm.utcnow() - w.last_checked_at < timedelta(hours=MANUAL_CHECK_HOURS):
-        raise HTTPException(429, f"Dernier relevé il y a moins de {MANUAL_CHECK_HOURS:g} h : le suivi se met à jour automatiquement chaque jour.")
+        raise HTTPException(
+            429,
+            t(
+                f"Dernier relevé il y a moins de {MANUAL_CHECK_HOURS:g} h : le suivi se met à jour automatiquement chaque jour.",
+                f"Last checked less than {MANUAL_CHECK_HOURS:g} h ago: the watch updates by itself every day.",
+            ),
+        )
     try:
         await tracking.check_watch(db, w)
     except ProviderError as exc:
@@ -283,6 +305,13 @@ async def job_telegram_setup():
     await telegram.call(
         "setMyCommands",
         {"commands": [{"command": "suivis", "description": "Voir mes suivis"}, {"command": "stop", "description": "Arrêter un suivi"}, {"command": "aide", "description": "Aide"}]},
+    )
+    await telegram.call(
+        "setMyCommands",
+        {
+            "commands": [{"command": "watches", "description": "See my watches"}, {"command": "stop", "description": "Stop a watch"}, {"command": "help", "description": "Help"}],
+            "language_code": "en",
+        },
     )
     return res
 

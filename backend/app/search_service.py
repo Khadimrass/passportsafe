@@ -8,9 +8,11 @@ from datetime import timedelta
 from sqlalchemy.orm import Session
 
 from . import db as dbm
+from .langue import t
 from .models import Itinerary, SearchRequest
 from .providers import get_provider
 from .providers.base import PriceInsights, ProviderError, ProviderResult
+from .providers.serpapi import return_price_note
 
 CACHE_HOURS = float(os.environ.get("SEARCH_CACHE_HOURS", "6"))
 METERED = {"google_flights": "SERPAPI_MONTHLY_LIMIT"}
@@ -39,7 +41,11 @@ def _load(payload: dict) -> ProviderResult:
     if ins:
         history = [(int(ts), float(p)) for ts, p in ins.pop("history", [])]
         insights = PriceInsights(**ins, history=history)
-    return ProviderResult(itineraries=[Itinerary.model_validate(i) for i in payload["itineraries"]], insights=insights)
+    itineraries = [Itinerary.model_validate(i) for i in payload["itineraries"]]
+    for it in itineraries:
+        if it.note:  # la recherche a pu être gardée par un visiteur de l'autre langue
+            it.note = return_price_note()
+    return ProviderResult(itineraries=itineraries, insights=insights)
 
 
 async def search(db: Session, req: SearchRequest, use_cache: bool = True):
@@ -54,7 +60,12 @@ async def search(db: Session, req: SearchRequest, use_cache: bool = True):
             return provider, _load(dict(cached.payload)), True
 
     if limit is not None and dbm.usage_this_month(db, provider.name) >= limit:
-        raise ProviderError("Quota mensuel de recherches atteint. Réessaie le mois prochain ou augmente SERPAPI_MONTHLY_LIMIT.")
+        raise ProviderError(
+            t(
+                "Quota mensuel de recherches atteint. Réessaie le mois prochain ou augmente SERPAPI_MONTHLY_LIMIT.",
+                "Monthly search quota reached. Try again next month or raise SERPAPI_MONTHLY_LIMIT.",
+            )
+        )
 
     result = await provider.search(req)
 

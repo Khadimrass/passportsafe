@@ -14,6 +14,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from .. import datastore as ds
+from ..langue import t
 from ..models import Itinerary, Journey, SearchRequest, Segment
 from .base import ProviderError, ProviderResult
 
@@ -46,14 +47,14 @@ def build_journey(origin: str, destination: str, offer: dict) -> Journey:
         total = (_utc(arr, destination) - _utc(dep, origin)).total_seconds() / 60
         flying = total - sum(offer["layovers"])
         dists = [_distance_km(a, b) for a, b in legs]
-        t = _utc(dep, origin)
+        now = _utc(dep, origin)
         segments = []
         for k, (a, b) in enumerate(legs):
             dur = timedelta(minutes=round(flying * dists[k] / sum(dists)))
-            seg_arr = t + dur
-            segments.append(Segment(origin=a, destination=b, departure=_local(t, a), arrival=_local(seg_arr, b), carrier=carriers[k]))
+            seg_arr = now + dur
+            segments.append(Segment(origin=a, destination=b, departure=_local(now, a), arrival=_local(seg_arr, b), carrier=carriers[k]))
             if k < len(offer["layovers"]):
-                t = seg_arr + timedelta(minutes=offer["layovers"][k])
+                now = seg_arr + timedelta(minutes=offer["layovers"][k])
         return Journey(segments=segments)
 
     segments = []
@@ -78,7 +79,12 @@ class DemoProvider:
     async def search(self, req: SearchRequest) -> ProviderResult:
         route = DATA["routes"].get(f"{req.origin}-{req.destination}")
         if route is None:
-            raise ProviderError("Mode démo : seule la route IST → TNR est disponible. Ajoute une clé DUFFEL_ACCESS_TOKEN pour chercher n'importe quel trajet.")
+            raise ProviderError(
+                t(
+                    "Mode démo : seule la route IST → TNR est disponible. Ajoute une clé SERPAPI_API_KEY pour chercher n'importe quel trajet.",
+                    "Demo mode: only the route IST → TNR is available. Add a SERPAPI_API_KEY to search for any trip.",
+                )
+            )
         out = []
         for offer in route["offers"]:
             out.append(
@@ -87,7 +93,10 @@ class DemoProvider:
                     price=offer["price"],
                     currency=route["currency"],
                     source="demo",
-                    note=f"Exemple relevé le {DATA['observed_on']} ({route['search']}). Prix aller-retour ; seul l'aller est détaillé, horaires d'escale estimés.",
+                    note=t(
+                        f"Exemple relevé le {DATA['observed_on']} ({route['search']}). Prix aller-retour ; seul l'aller est détaillé, horaires d'escale estimés.",
+                        f"Example noted on {DATA['observed_on']} ({route['search_en']}). Return price; only the outbound flight is detailed, layover times are estimated.",
+                    ),
                 )
             )
         return ProviderResult(itineraries=out)

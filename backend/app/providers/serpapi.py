@@ -11,6 +11,7 @@ from datetime import datetime
 
 import httpx
 
+from ..langue import t
 from ..models import Itinerary, Journey, SearchRequest, Segment
 from .base import PriceInsights, ProviderError, ProviderResult
 
@@ -37,6 +38,10 @@ def _flight_number(raw: str | None) -> tuple[str | None, str | None]:
     return None, raw
 
 
+def return_price_note() -> str:
+    return t("Prix aller-retour ; seul l'aller est détaillé (Google Flights).", "Return price; only the outbound flight is detailed (Google Flights).")
+
+
 def option_to_itinerary(option: dict, currency: str) -> Itinerary | None:
     segments = []
     for f in option.get("flights", []):
@@ -59,7 +64,7 @@ def option_to_itinerary(option: dict, currency: str) -> Itinerary | None:
         return None
     note = None
     if option.get("type", "").lower().startswith("round"):
-        note = "Prix aller-retour ; seul l'aller est détaillé (Google Flights)."
+        note = return_price_note()
     return Itinerary(journeys=[Journey(segments=segments)], price=float(price), currency=currency, source="google_flights", note=note)
 
 
@@ -84,7 +89,7 @@ def parse_insights(data: dict, currency: str) -> PriceInsights | None:
 
 def parse_response(data: dict, currency: str) -> ProviderResult:
     if data.get("error"):
-        raise ProviderError(f"SerpApi : {data['error']}")
+        raise ProviderError(f"SerpApi: {data['error']}")
     options = (data.get("best_flights") or []) + (data.get("other_flights") or [])
     itineraries = [it for it in (option_to_itinerary(o, currency) for o in options) if it is not None]
     itineraries.sort(key=lambda it: it.price or 0)
@@ -117,9 +122,9 @@ class SerpApiProvider:
         async with httpx.AsyncClient(timeout=90) as client:
             resp = await client.get(API_URL, params=params)
         if resp.status_code == 401:
-            raise ProviderError("Clé SerpApi invalide")
+            raise ProviderError(t("Clé SerpApi invalide", "Invalid SerpApi key"))
         if resp.status_code == 429:
-            raise ProviderError("Quota SerpApi épuisé pour ce mois")
+            raise ProviderError(t("Quota SerpApi épuisé pour ce mois", "SerpApi quota used up for this month"))
         if resp.status_code >= 400:
-            raise ProviderError(f"SerpApi a répondu {resp.status_code}")
+            raise ProviderError(t(f"SerpApi a répondu {resp.status_code}", f"SerpApi answered {resp.status_code}"))
         return parse_response(resp.json(), currency)

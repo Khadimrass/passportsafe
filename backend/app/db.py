@@ -20,7 +20,9 @@ from sqlalchemy import (
     String,
     UniqueConstraint,
     create_engine,
+    inspect,
     select,
+    text,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship, sessionmaker
 
@@ -61,6 +63,7 @@ class Watch(Base):
     target_price: Mapped[float | None] = mapped_column(Float, nullable=True)
     only_safe: Mapped[bool] = mapped_column(Boolean, default=True)
     telegram_chat_id: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
+    langue: Mapped[str] = mapped_column(String(2), default="fr", server_default="fr")  # langue des alertes
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     last_checked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
@@ -155,6 +158,14 @@ def init_db(url: str | None = None) -> None:
     _engine = create_engine(url, **kwargs)
     _SessionLocal = sessionmaker(bind=_engine, expire_on_commit=False)
     Base.metadata.create_all(_engine)
+    _add_missing_columns(_engine)
+
+
+def _add_missing_columns(engine) -> None:
+    """`create_all` ne touche pas aux tables existantes : les suivis créés avant l'anglais reçoivent la colonne ici."""
+    if "langue" not in {c["name"] for c in inspect(engine).get_columns("watches")}:
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE watches ADD COLUMN langue VARCHAR(2) NOT NULL DEFAULT 'fr'"))
 
 
 def session() -> Session:

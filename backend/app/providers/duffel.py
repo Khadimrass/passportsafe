@@ -12,6 +12,7 @@ from datetime import datetime
 
 import httpx
 
+from ..langue import t
 from ..models import Itinerary, Journey, SearchRequest, Segment
 from .base import ProviderError, ProviderResult
 
@@ -74,7 +75,7 @@ class DuffelProvider:
         async with httpx.AsyncClient(timeout=60) as client:
             resp = await client.post(API_URL, params={"return_offers": "true"}, json=body, headers=headers)
         if resp.status_code >= 400:
-            raise ProviderError(f"Duffel a répondu {resp.status_code} : {resp.text[:300]}")
+            raise ProviderError(t(f"Duffel a répondu {resp.status_code} : {resp.text[:300]}", f"Duffel answered {resp.status_code}: {resp.text[:300]}"))
         offers = resp.json().get("data", {}).get("offers", [])
         offers.sort(key=lambda o: float(o["total_amount"]))
         return ProviderResult(itineraries=[offer_to_itinerary(o) for o in offers[:MAX_OFFERS]])

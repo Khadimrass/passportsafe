@@ -12,6 +12,7 @@ from . import db as dbm
 from . import predict, search_service, telegram
 from .engine import analyze
 from .gflights import encode_search_url
+from .langue import dans, t
 from .models import Profile, SearchRequest, Status
 
 SAFE_STATUSES = {Status.ok, Status.info, Status.action}
@@ -115,23 +116,30 @@ async def check_watch(db: Session, w: dbm.Watch, use_cache: bool = True) -> dbm.
 
 def alert_reason(w: dbm.Watch, price: float, decision: str | None) -> str | None:
     if w.target_price is not None and price <= w.target_price and (w.last_alert_price is None or price < w.last_alert_price * 0.99):
-        return f"Le prix passe sous ton prix cible ({telegram.money(w.target_price, w.currency)})."
+        goal = telegram.money(w.target_price, w.currency)
+        return t(f"Le prix passe sous ton prix cible ({goal}).", f"The price is now below your target price ({goal}).")
     if w.last_alert_price is not None and price <= w.last_alert_price * 0.95:
         drop = round((1 - price / w.last_alert_price) * 100)
-        return f"Baisse de {drop} % depuis la dernière alerte."
+        return t(f"Baisse de {drop} % depuis la dernière alerte.", f"Down {drop}% since the last alert.")
     if decision == "buy" and w.last_decision not in (None, "buy"):
-        return "Le conseil passe à « Acheter maintenant »."
+        return t("Le conseil passe à « Acheter maintenant ».", 'The advice is now "Buy now".')
     return None
 
 
 async def maybe_alert(w: dbm.Watch, price: float, rec, best: dict | None) -> bool:
+    """L'alerte part dans la langue du suivi, même quand le relevé est lancé par la tâche quotidienne."""
+    with dans("en" if w.langue == "en" else "fr"):
+        return await _maybe_alert(w, price, rec, best)
+
+
+async def _maybe_alert(w: dbm.Watch, price: float, rec, best: dict | None) -> bool:
     reason = alert_reason(w, price, rec.decision if rec else None)
     if w.last_alert_price is None:
         w.last_alert_price = price  # prix de référence pour les prochaines baisses
     if not reason or not w.telegram_chat_id or not telegram.enabled():
         return False
     url = encode_search_url(w.origin, w.destination, w.outbound_date, w.return_date, w.currency)
-    ok = await telegram.send(w.telegram_chat_id, telegram.alert_text(w, price, reason, rec.label if rec else None, url, best))
+    ok = await telegram.send(w.telegram_chat_id, telegram.alert_text(w, price, reason, predict.label(rec.decision) if rec else None, url, best))
     if ok:
         w.last_alert_price = price
     return ok
