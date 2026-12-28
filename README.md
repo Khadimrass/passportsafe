@@ -1,22 +1,16 @@
 # PassportSafe
 
+**Français** | [English](README.en.md)
+
 **Le vol le moins cher n'est pas toujours le bon pour ton passeport.**
 
-🔗 **Démo en ligne : [passportsafe.onrender.com](https://passportsafe.onrender.com/)**
+**En ligne, en français et en anglais : [passportsafe.onrender.com](https://passportsafe.onrender.com/)**
 *(hébergement gratuit : la première ouverture peut prendre 30 à 50 secondes si le site était en veille)*
 
 PassportSafe analyse un itinéraire aérien selon la nationalité du voyageur : visa de transit aéroportuaire à chaque escale,
 passage obligatoire par l'immigration, changement d'aéroport, escale trop longue, entrée à destination. Il suit ensuite le
 prix chaque jour en ne gardant que les vols possibles avec ce passeport, prédit s'il vaut mieux **acheter maintenant ou
 attendre**, envoie des **alertes Telegram** et calcule le budget total du voyage.
-
-> *English summary — PassportSafe is a full-stack web app (FastAPI + React/TypeScript) that checks flight itineraries
-> against the traveller's passport: Schengen/UK airport-transit-visa rules, landside transits, risky layovers and
-> destination entry requirements. It decodes Google Flights links (protobuf), pulls live Google Flights results, and
-> v2 adds live Google Flights prices (SerpApi), daily price tracking (PostgreSQL), a "buy now or wait" classifier
-> (scikit-learn, trained on the collected price series with a time-based evaluation), Telegram alerts and a GitHub Actions
-> scheduler. Trip budget with live ECB exchange rates. Rules are versioned JSON with official sources; 50 automated tests.
-> Live demo: https://passportsafe.onrender.com/*
 
 ![Analyse d'un lien Google Flights](docs/analyse-lien.png)
 
@@ -76,7 +70,7 @@ elle affiche « À vérifier ».
 | Exigences d'entrée par passeport (199 × 199) | [Passport Index dataset](https://github.com/ilyankou/passport-index-dataset) | MIT |
 | Aéroports (IATA, pays, fuseau, coordonnées) | [mwgg/Airports](https://github.com/mwgg/Airports) | MIT |
 | Compagnies aériennes | [OpenFlights](https://github.com/jpatokal/openflights) | ODbL |
-| Noms des pays en français | [stefangabos/world_countries](https://github.com/stefangabos/world_countries) | MIT |
+| Noms des pays | [stefangabos/world_countries](https://github.com/stefangabos/world_countries) (français), [mledoze/countries](https://github.com/mledoze/countries) (anglais) | MIT, ODbL |
 | Listes de VTA | France-Visas, Auswärtiges Amt, NetherlandsWorldwide, gouvernement espagnol, Commission européenne, UK Home Office | Sources publiques |
 | Taux de change | [Frankfurter](https://www.frankfurter.app) (Banque centrale européenne) | Libre |
 
@@ -96,13 +90,14 @@ passportsafe/
 │   │   ├── predict.py       modèle « acheter ou attendre » + règles de repli
 │   │   ├── telegram.py      bot : /start, /suivis, /stop, alertes
 │   │   ├── db.py            SQLAlchemy (PostgreSQL en production, SQLite en local)
+│   │   ├── langue.py        français ou anglais selon `?langue=`
 │   │   ├── budget.py        budget + plan d'épargne
 │   │   ├── rates.py         taux de change avec cache et repli hors ligne
 │   │   ├── rules/           règles versionnées (JSON sourcé)
 │   │   └── data/            jeux de données compactés
 │   ├── scripts/build_data.py
-│   └── tests/               50 tests (moteur, décodeur, API, suivi, ML, Telegram)
-├── frontend/                React 18 + TypeScript + Vite, interface en français
+│   └── tests/               63 tests (moteur, décodeur, API, suivi, ML, Telegram, langues)
+├── frontend/                React 18 + TypeScript + Vite, interface en français et en anglais
 ├── Dockerfile               image unique : build du frontend puis API qui le sert
 └── .github/workflows/
     ├── ci.yml               lint + tests + build front + build Docker
@@ -189,6 +184,12 @@ ou quand le conseil passe à « Acheter maintenant ». Commandes du bot : `/suiv
 **Le quota gratuit est protégé** : les recherches sont mises en cache 6 heures, un plafond mensuel (`SERPAPI_MONTHLY_LIMIT`)
 bloque les appels au-delà, le nombre de suivis actifs est limité (`MAX_ACTIVE_WATCHES`) et un relevé manuel n'est possible
 que toutes les 6 heures.
+
+## Deux langues
+
+- Chaque texte est écrit en français et en anglais côte à côte, là où il sert (`t("français", "English")`), sur le site comme sur le serveur. L'API répond en anglais avec `?langue=en`.
+- Les règles ne sont écrites qu'une fois : en anglais, seuls leurs textes sont remplacés (`rules/en.json`). Les tests vérifient que les deux langues donnent les mêmes verdicts.
+- Un suivi garde la langue dans laquelle il a été créé : ses alertes Telegram partent dans cette langue.
 
 ## Tests
 
