@@ -42,10 +42,13 @@
         "extra_exempting_documents": ["uk_residence"]
       },
       "ES": {
-        "list": ["CG", "CI", "CM", "CU", "DJ", "GM", "GN", "GW", "IN", "LR", "ML", "SL", "SY", "TG", "YE"],
+        "list": ["BF", "CF", "CG", "CI", "CM", "CU", "DJ", "EG", "GM", "GN", "GW", "HT", "IN", "KE", "LR", "ML", "MR", "NP", "PS", "RU", "SD", "SL", "SN", "SY", "TD", "TG", "TJ", "TR", "UZ", "YE"],
         "complete": true,
         "confidence": "official",
-        "source": "https://www.exteriores.gob.es/Embajadas/berna/en/ServiciosConsulares/Paginas/Consular/Visado-de-transito-aeroportuario.aspx"
+        "source": "https://www.exteriores.gob.es/Consulados/edimburgo/en/ServiciosConsulares/Paginas/Consular/Visado-de-transito-aeroportuario.aspx",
+        "uncertain": ["BF", "CF", "EG", "HT", "IN", "KE", "MR", "NP", "RU", "SD", "SN", "TD", "TJ", "TR", "UZ"],
+        "uncertain_note": "Les ambassades et consulats d'Espagne ne publient pas tous la même liste, et ce pays ne figure que sur certaines : confirme auprès du consulat d'Espagne avant d'acheter.",
+        "uncertain_source": "https://www.exteriores.gob.es/Embajadas/berna/en/ServiciosConsulares/Paginas/Consular/Visado-de-transito-aeroportuario.aspx"
       },
       "BE": {
         "list": ["BI", "GN", "GW", "NP", "SD", "SS", "SY", "TJ", "TR", "UZ", "YE"],
