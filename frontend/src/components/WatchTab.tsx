@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
-import { day, money } from "../format";
+import { day, locale, money } from "../format";
 import type { Meta, Profile, WatchPrefill, WatchView } from "../types";
 import { AirportInput, CurrencyField } from "./fields";
 import { usePhase } from "../usePhase";
+import { useRefaire } from "../useRefaire";
 import { ActionButton } from "./ActionButton";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { PriceChart } from "./PriceChart";
+import { t } from "../langue";
 
 const STORAGE_KEY = "passportsafe.watches";
 const CURRENCIES = ["TRY", "EUR", "USD", "XOF", "MAD", "GBP"];
@@ -54,16 +56,16 @@ export function WatchTab({ meta, profile, prefill }: Props) {
 
   const refresh = useCallback(async (list: string[]) => {
     const entries = await Promise.all(
-      list.map((t) =>
+      list.map((token) =>
         api
-          .getWatch(t)
-          .then((w) => [t, w] as const)
+          .getWatch(token)
+          .then((w) => [token, w] as const)
           .catch(() => null),
       ),
     );
     const found = Object.fromEntries(entries.filter((e): e is readonly [string, WatchView] => e !== null));
     setWatches(found);
-    const alive = list.filter((t) => t in found);
+    const alive = list.filter((token) => token in found);
     if (alive.length !== list.length) {
       setTokens(alive);
       saveTokens(alive);
@@ -73,6 +75,8 @@ export function WatchTab({ meta, profile, prefill }: Props) {
   useEffect(() => {
     refresh(tokens);
   }, [refresh, tokens]);
+
+  useRefaire(() => void refresh(tokens));
 
   const put = (w: WatchView) => setWatches((all) => ({ ...all, [w.token]: w }));
 
@@ -96,7 +100,7 @@ export function WatchTab({ meta, profile, prefill }: Props) {
       put(w);
       setSelected(w.token);
       setCreating(false);
-      if (w.first_check_error) setError(`Suivi créé, mais le premier relevé a échoué : ${w.first_check_error}`);
+      if (w.first_check_error) setError(t(`Suivi créé, mais le premier relevé a échoué : ${w.first_check_error}`, `Watch created, but the first reading failed: ${w.first_check_error}`));
     } catch (err) {
       setError((err as Error).message);
     }
@@ -107,26 +111,24 @@ export function WatchTab({ meta, profile, prefill }: Props) {
   return (
     <div className="tab">
       <p className="help">
-        Choisis un trajet et des dates : l'appli relève le prix chaque jour, ne garde que les vols possibles avec ton passeport, te dit
-        s'il vaut mieux acheter ou attendre, et t'alerte sur Telegram quand le prix baisse.
+        {t("Choisis un trajet et des dates : l'appli relève le prix chaque jour, ne garde que les vols possibles avec ton passeport, te dit s'il vaut mieux acheter ou attendre, et t'alerte sur Telegram quand le prix baisse.", "Choose a trip and dates: the app reads the price every day, keeps only the flights possible with your passport, tells you whether to buy or wait, and alerts you on Telegram when the price drops.")}
       </p>
       {!meta.live_prices && (
         <p className="help help--box">
-          Le serveur n'a pas encore de clé SerpApi : les relevés utilisent les données de démo et l'historique de prix reste vide. Ajoute
-          SERPAPI_API_KEY sur Render pour suivre les vrais prix.
+          {t("Le serveur n'a pas encore de clé SerpApi : les relevés utilisent les données de démo et l'historique de prix reste vide. Ajoute SERPAPI_API_KEY sur Render pour suivre les vrais prix.", "The server has no SerpApi key yet: readings use the demo data and the price history stays empty. Add SERPAPI_API_KEY on Render to follow real prices.")}
         </p>
       )}
 
       {tokens.length > 0 && (
-        <nav className="watchlist" aria-label="Mes suivis">
-          {tokens.map((t) => {
-            const w = watches[t];
+        <nav className="watchlist" aria-label={t("Mes suivis", "My watches")}>
+          {tokens.map((token) => {
+            const w = watches[token];
             return (
-              <button key={t} type="button" className={`act watchlist__item ${t === selected && !creating ? "is-active" : ""}`} onClick={() => { setSelected(t); setCreating(false); }}>
+              <button key={token} type="button" className={`act watchlist__item ${token === selected && !creating ? "is-active" : ""}`} onClick={() => { setSelected(token); setCreating(false); }}>
                 {w ? (
                   <>
                     <strong>{`${w.origin} → ${w.destination}`}</strong>
-                    <span>{`${day(w.outbound_date)}${w.active ? "" : ", arrêté"}`}</span>
+                    <span>{`${day(w.outbound_date)}${w.active ? "" : t(", arrêté", ", stopped")}`}</span>
                     <span>{money(tracked(w), w.currency)}</span>
                   </>
                 ) : (
@@ -136,7 +138,7 @@ export function WatchTab({ meta, profile, prefill }: Props) {
             );
           })}
           <button type="button" className={`act watchlist__item watchlist__item--new ${creating ? "is-active" : ""}`} onClick={() => setCreating(true)}>
-            Nouveau suivi
+            {t("Nouveau suivi", "New watch")}
           </button>
         </nav>
       )}
@@ -145,27 +147,27 @@ export function WatchTab({ meta, profile, prefill }: Props) {
 
       {creating && (
         <form onSubmit={create} className="form form--grid">
-          <AirportInput label="Départ" value={form.origin} onChange={(origin) => setForm({ ...form, origin })} />
-          <AirportInput label="Arrivée" value={form.destination} onChange={(destination) => setForm({ ...form, destination })} />
+          <AirportInput label={t("Départ", "From")} value={form.origin} onChange={(origin) => setForm({ ...form, origin })} />
+          <AirportInput label={t("Arrivée", "To")} value={form.destination} onChange={(destination) => setForm({ ...form, destination })} />
           <label className="field">
-            <span className="field__label">Aller le</span>
+            <span className="field__label">{t("Aller le", "Outbound on")}</span>
             <input type="date" required value={form.outbound_date} onChange={(e) => setForm({ ...form, outbound_date: e.target.value })} />
           </label>
           <label className="field">
-            <span className="field__label">Retour le</span>
+            <span className="field__label">{t("Retour le", "Return on")}</span>
             <input type="date" value={form.return_date} onChange={(e) => setForm({ ...form, return_date: e.target.value })} />
           </label>
-          <CurrencyField label="Devise" value={form.currency} options={CURRENCIES} onChange={(currency) => setForm({ ...form, currency })} />
+          <CurrencyField label={t("Devise", "Currency")} value={form.currency} options={CURRENCIES} onChange={(currency) => setForm({ ...form, currency })} />
           <label className="field">
-            <span className="field__label">Prix cible (facultatif)</span>
-            <input type="number" min={1} value={form.target_price} placeholder="ex. 45000" onChange={(e) => setForm({ ...form, target_price: e.target.value })} />
+            <span className="field__label">{t("Prix cible (facultatif)", "Target price (optional)")}</span>
+            <input type="number" min={1} value={form.target_price} placeholder={t("ex. 45000", "e.g. 45000")} onChange={(e) => setForm({ ...form, target_price: e.target.value })} />
           </label>
           <label className="tick toggle">
             <input type="checkbox" checked={form.only_safe} onChange={(e) => setForm({ ...form, only_safe: e.target.checked })} />
-            Ne suivre que les vols sans visa de transit pour mon passeport
+            {t("Ne suivre que les vols sans visa de transit pour mon passeport", "Only follow flights without a transit visa for my passport")}
           </label>
-          <ActionButton className="button" phase={phase} busy="Premier relevé en cours…" done="Suivi créé">
-            Suivre ce trajet
+          <ActionButton className="button" phase={phase} busy={t("Premier relevé en cours…", "First reading…")} done={t("Suivi créé", "Watch created")}>
+            {t("Suivre ce trajet", "Follow this trip")}
           </ActionButton>
         </form>
       )}
@@ -175,7 +177,7 @@ export function WatchTab({ meta, profile, prefill }: Props) {
           watch={current}
           onChange={put}
           onDeleted={() => {
-            const next = tokens.filter((t) => t !== current.token);
+            const next = tokens.filter((token) => token !== current.token);
             setTokens(next);
             saveTokens(next);
             setSelected(next[0] ?? null);
@@ -224,18 +226,18 @@ function WatchDetail({ watch: w, onChange, onDeleted, onError }: { watch: WatchV
           </p>
           <p className="watch__dates">
             {day(w.outbound_date)}
-            {w.return_date ? ` au ${day(w.return_date)}` : ", aller simple"}
-            {w.last_checked_at ? `. Dernier relevé : ${new Date(`${w.last_checked_at}Z`).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}` : ""}
+            {w.return_date ? t(` au ${day(w.return_date)}`, ` to ${day(w.return_date)}`) : t(", aller simple", ", one way")}
+            {w.last_checked_at ? `${t(". Dernier relevé : ", ". Last reading: ")}${new Date(`${w.last_checked_at}Z`).toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" })}` : ""}
           </p>
         </div>
         <div className="watch__price">
           <span className="watch__price-value">{money(price, w.currency)}</span>
-          <span className="watch__price-label">{w.only_safe ? "moins cher sans visa de transit" : "moins cher"}</span>
+          <span className="watch__price-label">{w.only_safe ? t("moins cher sans visa de transit", "cheapest without a transit visa") : t("moins cher", "cheapest")}</span>
         </div>
       </header>
 
       {rec && (
-        <section className={`signal signal--${DECISION_TONE[rec.decision]}`} aria-label="Conseil">
+        <section className={`signal signal--${DECISION_TONE[rec.decision]}`} aria-label={t("Conseil", "Advice")}>
           <p className="signal__decision">{rec.label}</p>
           <ul className="signal__reasons">
             {rec.reasons.map((r) => (
@@ -247,10 +249,13 @@ function WatchDetail({ watch: w, onChange, onDeleted, onError }: { watch: WatchV
 
       {w.latest && (
         <p className="watch__facts">
-          {w.latest.safe_count} vol{w.latest.safe_count > 1 ? "s" : ""} sans visa de transit sur {w.latest.total_count}
-          {best ? `. Le moins cher : ${best.route}, ${best.carriers}.` : "."}
+          {t(`${w.latest.safe_count} vol${w.latest.safe_count > 1 ? "s" : ""} sans visa de transit sur ${w.latest.total_count}`, `${w.latest.safe_count} flight${w.latest.safe_count > 1 ? "s" : ""} without a transit visa out of ${w.latest.total_count}`)}
+          {best ? `${t(". Le moins cher : ", ". Cheapest: ")}${best.route}, ${best.carriers}.` : "."}
           {w.latest.cheapest_price != null && w.latest.cheapest_safe_price != null && w.latest.cheapest_price < w.latest.cheapest_safe_price
-            ? ` Le vol le moins cher toutes escales confondues (${money(w.latest.cheapest_price, w.currency)}) passe par une escale à risque pour ton passeport.`
+            ? t(
+                ` Le vol le moins cher toutes escales confondues (${money(w.latest.cheapest_price, w.currency)}) passe par une escale à risque pour ton passeport.`,
+                ` The cheapest flight of all (${money(w.latest.cheapest_price, w.currency)}) goes through a layover that is risky for your passport.`,
+              )
             : ""}
         </p>
       )}
@@ -259,17 +264,17 @@ function WatchDetail({ watch: w, onChange, onDeleted, onError }: { watch: WatchV
 
       <div className="watch__actions">
         {w.telegram_linked ? (
-          <p className="watch__telegram">Alertes Telegram activées pour ce suivi.</p>
+          <p className="watch__telegram">{t("Alertes Telegram activées pour ce suivi.", "Telegram alerts are on for this watch.")}</p>
         ) : w.telegram_link ? (
           <a className="act button" href={w.telegram_link} target="_blank" rel="noreferrer">
-            Recevoir les alertes sur Telegram
+            {t("Recevoir les alertes sur Telegram", "Get alerts on Telegram")}
           </a>
         ) : null}
         <a className="act button button--ghost" href={w.google_flights_url} target="_blank" rel="noreferrer">
-          Ouvrir sur Google Flights
+          {t("Ouvrir sur Google Flights", "Open on Google Flights")}
         </a>
-        <ActionButton type="button" className="button button--ghost" phase={pricing} busy="Relevé en cours…" done="Prix à jour" disabled={busy} onClick={() => send(runPrice, () => api.checkWatch(w.token))}>
-          Relever le prix maintenant
+        <ActionButton type="button" className="button button--ghost" phase={pricing} busy={t("Relevé en cours…", "Reading…")} done={t("Prix à jour", "Price up to date")} disabled={busy} onClick={() => send(runPrice, () => api.checkWatch(w.token))}>
+          {t("Relever le prix maintenant", "Read the price now")}
         </ActionButton>
       </div>
 
@@ -281,17 +286,17 @@ function WatchDetail({ watch: w, onChange, onDeleted, onError }: { watch: WatchV
         }}
       >
         <label className="field">
-          <span className="field__label">Prix cible ({w.currency})</span>
-          <input type="number" min={1} value={target} onChange={(e) => setTarget(e.target.value)} placeholder="Aucun" />
+          <span className="field__label">{t("Prix cible", "Target price")} ({w.currency})</span>
+          <input type="number" min={1} value={target} onChange={(e) => setTarget(e.target.value)} placeholder={t("Aucun", "None")} />
         </label>
-        <ActionButton className="button button--ghost" phase={saving} busy="Envoi…" done="Enregistré" disabled={busy}>
-          Enregistrer
+        <ActionButton className="button button--ghost" phase={saving} busy={t("Envoi…", "Sending…")} done={t("Enregistré", "Saved")} disabled={busy}>
+          {t("Enregistrer", "Save")}
         </ActionButton>
       </form>
 
       <div className="watch__danger">
         <button type="button" className="link-button" disabled={busy} onClick={() => send(runOther, () => api.updateWatch(w.token, { active: !w.active }))}>
-          {w.active ? "Mettre en pause" : "Reprendre le suivi"}
+          {w.active ? t("Mettre en pause", "Pause") : t("Reprendre le suivi", "Resume")}
         </button>
         <button
           type="button"
@@ -299,15 +304,15 @@ function WatchDetail({ watch: w, onChange, onDeleted, onError }: { watch: WatchV
           disabled={busy}
           onClick={() => setConfirming(true)}
         >
-          Supprimer le suivi
+          {t("Supprimer le suivi", "Delete the watch")}
         </button>
       </div>
 
       {confirming && (
         <ConfirmDialog
-          title={`Supprimer le suivi ${w.origin} → ${w.destination} ?`}
-          text="Les relevés de prix et les alertes de ce suivi seront effacés. Cette action est définitive."
-          action="Supprimer"
+          title={t(`Supprimer le suivi ${w.origin} → ${w.destination} ?`, `Delete the watch ${w.origin} → ${w.destination}?`)}
+          text={t("Les relevés de prix et les alertes de ce suivi seront effacés. Cette action est définitive.", "The price readings and alerts of this watch will be erased. This cannot be undone.")}
+          action={t("Supprimer", "Delete")}
           onCancel={() => setConfirming(false)}
           onConfirm={() => {
             setConfirming(false);

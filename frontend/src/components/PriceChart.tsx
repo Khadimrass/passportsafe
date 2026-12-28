@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { day, money } from "../format";
+import { t } from "../langue";
 
 interface Props {
   history: [string, number][];
@@ -27,7 +28,7 @@ export function PriceChart({ history, currency, typicalLow, typicalHigh, target 
   }, [history.length >= 2]);
 
   if (history.length < 2) {
-    return <p className="help">L'historique s'affichera après quelques relevés.</p>;
+    return <p className="help">{t("L'historique s'affichera après quelques relevés.", "The history will appear after a few readings.")}</p>;
   }
   const times = history.map(([d]) => new Date(`${d}T12:00`).getTime());
   const prices = history.map(([, p]) => p);
@@ -36,12 +37,15 @@ export function PriceChart({ history, currency, typicalLow, typicalHigh, target 
   const hi = Math.max(...prices, ...refs) * 1.03;
   const t0 = times[0];
   const t1 = times[times.length - 1];
-  const x = (t: number) => PAD.left + ((t - t0) / Math.max(t1 - t0, 1)) * (W - PAD.left - PAD.right);
+  const x = (time: number) => PAD.left + ((time - t0) / Math.max(t1 - t0, 1)) * (W - PAD.left - PAD.right);
   const y = (p: number) => PAD.top + (1 - (p - lo) / (hi - lo)) * (H - PAD.top - PAD.bottom);
   const path = history.map(([, p], i) => `${i ? "L" : "M"}${x(times[i]).toFixed(1)},${y(p).toFixed(1)}`).join(" ");
   const last = history[history.length - 1];
   const min = Math.min(...prices);
-  const summary = `Prix du ${day(history[0][0])} au ${day(last[0])} : de ${money(min, currency)} à ${money(Math.max(...prices), currency)}, dernier relevé ${money(last[1], currency)}.`;
+  const summary = t(
+    `Prix du ${day(history[0][0])} au ${day(last[0])} : de ${money(min, currency)} à ${money(Math.max(...prices), currency)}, dernier relevé ${money(last[1], currency)}.`,
+    `Prices from ${day(history[0][0])} to ${day(last[0])}: from ${money(min, currency)} to ${money(Math.max(...prices), currency)}, last reading ${money(last[1], currency)}.`,
+  );
 
   return (
     <figure className="chart" ref={ref}>
@@ -65,9 +69,9 @@ export function PriceChart({ history, currency, typicalLow, typicalHigh, target 
         <circle className="chart__dot" cx={x(times[times.length - 1])} cy={y(last[1])} r={4.5} />
       </svg>
       <figcaption className="chart__legend">
-        <span className="chart__key chart__key--line">Prix le plus bas du jour</span>
-        {typicalLow != null && <span className="chart__key chart__key--band">Fourchette habituelle (Google Flights)</span>}
-        {target != null && <span className="chart__key chart__key--target">Ton prix cible</span>}
+        <span className="chart__key chart__key--line">{t("Prix le plus bas du jour", "Day's lowest price")}</span>
+        {typicalLow != null && <span className="chart__key chart__key--band">{t("Fourchette habituelle (Google Flights)", "Usual range (Google Flights)")}</span>}
+        {target != null && <span className="chart__key chart__key--target">{t("Ton prix cible", "Your target price")}</span>}
       </figcaption>
     </figure>
   );

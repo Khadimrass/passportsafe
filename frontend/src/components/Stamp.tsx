@@ -1,5 +1,6 @@
-import { STAMP_WORD, STATUS_TONE, longDate } from "../format";
+import { longDate, stampWord, STATUS_TONE } from "../format";
 import type { Status } from "../types";
+import { t } from "../langue";
 
 interface Props {
   status: Status;
@@ -11,9 +12,9 @@ interface Props {
 export function Stamp({ status, date, size = "large" }: Props) {
   const tone = STATUS_TONE[status];
   return (
-    <div className={`stamp stamp--${tone} stamp--${size}`} role="img" aria-label={`Verdict : ${STAMP_WORD[status]}`}>
-      <span className="stamp__word">{STAMP_WORD[status]}</span>
-      {size === "large" && <span className="stamp__date">règles du {longDate(date)}</span>}
+    <div className={`stamp stamp--${tone} stamp--${size}`} role="img" aria-label={`${t("Verdict : ", "Verdict: ")}${stampWord(status)}`}>
+      <span className="stamp__word">{stampWord(status)}</span>
+      {size === "large" && <span className="stamp__date">{t("règles du", "rules of")} {longDate(date)}</span>}
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { t } from "../langue";
 
 interface Props {
   title: string;
@@ -35,7 +36,7 @@ export function ConfirmDialog({ title, text, action, onConfirm, onCancel }: Prop
         <p className="dialog__text">{text}</p>
         <div className="dialog__actions">
           <button type="button" className="act button button--ghost" onClick={onCancel}>
-            Annuler
+            {t("Annuler", "Cancel")}
           </button>
           <button type="button" className="act button button--danger" onClick={onConfirm}>
             {action}

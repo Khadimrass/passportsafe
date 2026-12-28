@@ -1,3 +1,5 @@
+import { t } from "../langue";
+
 /** La forme de ce qui arrive, le temps que le serveur réponde. `text` est lu par les lecteurs d'écran. */
 function Lines({ widths }: { widths: number[] }) {
   return (
@@ -28,7 +30,7 @@ export function PageBones() {
   return (
     <>
       <p role="status" className="sr-only">
-        Chargement…
+        {t("Chargement…", "Loading…")}
       </p>
       <div aria-hidden="true" className="profile bones">
         <div className="bones bones--row">

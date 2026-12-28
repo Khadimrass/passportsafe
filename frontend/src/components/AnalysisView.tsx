@@ -2,12 +2,14 @@ import { useState } from "react";
 import { day, duration, money, sourceLabel, time } from "../format";
 import type { Analysis, Check, JourneyView } from "../types";
 import { Stamp, StatusChip } from "./Stamp";
+import { t } from "../langue";
 
 function Sources({ urls }: { urls: string[] }) {
   if (!urls.length) return null;
   return (
     <span className="sources">
-      Source{urls.length > 1 ? "s" : ""} :{" "}
+      Source{urls.length > 1 ? "s" : ""}
+      {t(" :", ":")}{" "}
       {urls.map((u, i) => (
         <span key={u}>
           {i > 0 && ", "}
@@ -52,7 +54,7 @@ function Journey({ journey, destination }: { journey: JourneyView; destination: 
             <li key={i} className="leg-group">
               <div className="leg">
                 <span>
-                  {s.carrier_name ?? "Vol"}
+                  {s.carrier_name ?? t("Vol", "Flight")}
                   {s.flight_number ? ` ${s.carrier} ${s.flight_number}` : ""}
                 </span>
                 {s.duration_minutes != null && <span className="leg__dur">{duration(s.duration_minutes)}</span>}
@@ -62,10 +64,10 @@ function Journey({ journey, destination }: { journey: JourneyView; destination: 
                   <span className="stop__code">{transit.airport}</span>
                   <span className="stop__name">
                     {transit.airport_label}, {transit.country_label}
-                    {transit.change_airport && " (changement d'aéroport)"}
+                    {transit.change_airport && t(" (changement d'aéroport)", " (change of airport)")}
                   </span>
                   <span className="stop__time">
-                    {transit.layover_minutes != null ? `escale ${duration(transit.layover_minutes)}` : "escale"}
+                    {transit.layover_minutes != null ? t(`escale ${duration(transit.layover_minutes)}`, `layover ${duration(transit.layover_minutes)}`) : t("escale", "layover")}
                   </span>
                   <ul className="checks checks--inline">
                     {transit.checks.map((c, k) => (
@@ -81,7 +83,7 @@ function Journey({ journey, destination }: { journey: JourneyView; destination: 
           <span className="stop__code">{last.destination}</span>
           <span className="stop__name">{last.destination_label}</span>
           <span className="stop__time">{time(last.arrival)}</span>
-          {destination && journey.label !== "Retour" && (
+          {destination && (
             <ul className="checks checks--inline">
               <CheckItem check={destination} />
             </ul>
@@ -101,7 +103,7 @@ interface Props {
 export function AnalysisView({ analysis, compact = false, onUsePrice }: Props) {
   const [open, setOpen] = useState(!compact);
   const firstJourney = analysis.journeys[0];
-  const stops = firstJourney.transits.map((t) => t.airport);
+  const stops = firstJourney.transits.map((transit) => transit.airport);
   const carriers = Array.from(new Set(firstJourney.segments.map((s) => s.carrier_name).filter(Boolean)));
 
   return (
@@ -112,7 +114,7 @@ export function AnalysisView({ analysis, compact = false, onUsePrice }: Props) {
           <p className="analysis__route">
             {firstJourney.segments[0].origin} — {firstJourney.segments[firstJourney.segments.length - 1].destination}
             <span className="analysis__via">
-              {stops.length ? ` via ${stops.join(", ")}` : " sans escale"}
+              {stops.length ? ` via ${stops.join(", ")}` : t(" sans escale", " non-stop")}
               {carriers.length ? `, ${carriers.join(" + ")}` : ""}
             </span>
           </p>
@@ -131,7 +133,7 @@ export function AnalysisView({ analysis, compact = false, onUsePrice }: Props) {
               <path d="M3 8h10" />
             </svg>
           </span>
-          {open ? "Masquer le détail" : "Voir le détail des escales"}
+          {open ? t("Masquer le détail", "Hide details") : t("Voir le détail des escales", "See layover details")}
         </button>
       )}
 
@@ -146,7 +148,7 @@ export function AnalysisView({ analysis, compact = false, onUsePrice }: Props) {
               <div className="analysis__actions">
                 {onUsePrice && analysis.price != null && (
                   <button type="button" className="act button button--ghost" onClick={onUsePrice}>
-                    Calculer le budget avec ce vol
+                    {t("Calculer le budget avec ce vol", "Work out the budget with this flight")}
                   </button>
                 )}
               </div>

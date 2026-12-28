@@ -1,4 +1,8 @@
 import type { Status } from "./types";
+import { t } from "./langue";
+
+/** Dates et nombres : à la française ou à l'anglaise. */
+export const locale = () => t("fr-FR", "en-GB");
 
 export function duration(minutes: number | null | undefined): string {
   if (minutes == null) return "";
@@ -10,29 +14,29 @@ export function duration(minutes: number | null | undefined): string {
 export function time(iso: string | null): string {
   if (!iso) return "";
   const d = new Date(iso);
-  return d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+  return d.toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" });
 }
 
 export function day(iso: string | null): string {
   if (!iso) return "";
   const d = new Date(iso.length === 10 ? `${iso}T12:00` : iso);
-  return d.toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short" });
+  return d.toLocaleDateString(locale(), { weekday: "short", day: "numeric", month: "short" });
 }
 
 export function money(value: number | null | undefined, currency: string | null | undefined): string {
   if (value == null || !currency) return "";
   try {
-    return new Intl.NumberFormat("fr-FR", { style: "currency", currency, maximumFractionDigits: 0 }).format(value);
+    return new Intl.NumberFormat(locale(), { style: "currency", currency, maximumFractionDigits: 0 }).format(value);
   } catch {
-    return `${Math.round(value).toLocaleString("fr-FR")} ${currency}`;
+    return `${Math.round(value).toLocaleString(locale())} ${currency}`;
   }
 }
 
 export function longDate(iso: string): string {
-  return new Date(`${iso}T12:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
+  return new Date(`${iso}T12:00`).toLocaleDateString(locale(), { day: "numeric", month: "long", year: "numeric" });
 }
 
-export const STAMP_WORD: Record<Status, string> = {
+const STAMP_FR: Record<Status, string> = {
   ok: "Voie libre",
   info: "Voie libre",
   action: "Démarches",
@@ -41,6 +45,18 @@ export const STAMP_WORD: Record<Status, string> = {
   required: "Visa requis",
   blocked: "Refusé",
 };
+
+const STAMP_EN: Record<Status, string> = {
+  ok: "Clear",
+  info: "Clear",
+  action: "Paperwork",
+  check: "To check",
+  likely: "Risky",
+  required: "Visa needed",
+  blocked: "Refused",
+};
+
+export const stampWord = (status: Status) => t(STAMP_FR, STAMP_EN)[status];
 
 export const STATUS_TONE: Record<Status, "go" | "todo" | "warn" | "stop"> = {
   ok: "go",
@@ -60,18 +76,18 @@ export function hostname(url: string): string {
   }
 }
 
-const SOURCE_LABELS: [string, string][] = [
+const sourceLabels = (): [string, string][] => [
   ["passport-index-dataset", "Passport Index"],
   ["france-visas.gouv.fr", "France-Visas"],
   ["auswaertiges-amt.de", "Auswärtiges Amt"],
   ["netherlandsworldwide.nl", "NetherlandsWorldwide"],
-  ["exteriores.gob.es", "Gouvernement espagnol"],
-  ["ec.europa.eu", "Commission européenne"],
+  ["exteriores.gob.es", t("Gouvernement espagnol", "Spanish government")],
+  ["ec.europa.eu", t("Commission européenne", "European Commission")],
   ["gov.uk", "UK Home Office"],
-  ["dofi.ibz.be", "Office des étrangers (Belgique)"],
+  ["dofi.ibz.be", t("Office des étrangers (Belgique)", "Immigration Office (Belgium)")],
 ];
 
 /** Nom lisible d'une source à partir de son URL. */
 export function sourceLabel(url: string): string {
-  return SOURCE_LABELS.find(([needle]) => url.includes(needle))?.[1] ?? hostname(url);
+  return sourceLabels().find(([needle]) => url.includes(needle))?.[1] ?? hostname(url);
 }

@@ -1,23 +1,24 @@
 import type { Airport, Analysis, BudgetResult, Meta, Profile, SearchResponse, SegmentInput, WatchView } from "./types";
+import { langue, t } from "./langue";
 
 const BASE = import.meta.env.VITE_API_URL ?? "";
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(`${BASE}${path}`, {
+    res = await fetch(`${BASE}${langue() === "en" ? `${path}${path.includes("?") ? "&" : "?"}langue=en` : path}`, {
       ...init,
       headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
     });
   } catch {
-    throw new Error("Le serveur ne répond pas. Vérifie que l'API tourne sur le port 8000.");
+    throw new Error(t("Le serveur ne répond pas. Vérifie que l'API tourne sur le port 8000.", "The server is not answering. Check that the API is running on port 8000."));
   }
   const body = await res.json().catch(() => null);
   if (!res.ok) {
     const detail = body?.detail;
     if (typeof detail === "string") throw new Error(detail);
     if (Array.isArray(detail)) throw new Error(detail.map((d: { msg: string }) => d.msg).join(" ; "));
-    throw new Error(`Erreur ${res.status}`);
+    throw new Error(t(`Erreur ${res.status}`, `Error ${res.status}`));
   }
   return body as T;
 }
@@ -76,7 +77,7 @@ export const api = {
 
   deleteWatch: async (token: string) => {
     const res = await fetch(`${BASE}/api/watches/${encodeURIComponent(token)}`, { method: "DELETE" });
-    if (!res.ok && res.status !== 404) throw new Error(`Erreur ${res.status}`);
+    if (!res.ok && res.status !== 404) throw new Error(t(`Erreur ${res.status}`, `Error ${res.status}`));
   },
 
   checkWatch: (token: string) => request<WatchView>(`/api/watches/${encodeURIComponent(token)}/check`, { method: "POST" }),

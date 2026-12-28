@@ -3,20 +3,22 @@ import { api } from "./api";
 import { PageBones } from "./components/Bones";
 import { BudgetTab } from "./components/BudgetTab";
 import { BuilderTab } from "./components/BuilderTab";
+import { Langues } from "./components/Langues";
 import { LinkTab } from "./components/LinkTab";
 import { PassportPage } from "./components/PassportPage";
 import { ProfileBar } from "./components/ProfileBar";
 import { SearchTab } from "./components/SearchTab";
 import { WatchTab } from "./components/WatchTab";
 import type { BudgetPrefill, Meta, Profile, WatchPrefill } from "./types";
+import { t, titrer, useLangue } from "./langue";
 
 type Tab = "link" | "search" | "watch" | "builder" | "budget";
 
-const TABS: { id: Tab; label: string }[] = [
-  { id: "link", label: "Vérifier un lien" },
-  { id: "search", label: "Chercher des vols" },
-  { id: "watch", label: "Suivre un prix" },
-  { id: "builder", label: "Saisir un itinéraire" },
+const tabs = (): { id: Tab; label: string }[] => [
+  { id: "link", label: t("Vérifier un lien", "Check a link") },
+  { id: "search", label: t("Chercher des vols", "Search flights") },
+  { id: "watch", label: t("Suivre un prix", "Follow a price") },
+  { id: "builder", label: t("Saisir un itinéraire", "Enter an itinerary") },
   { id: "budget", label: "Budget" },
 ];
 
@@ -44,6 +46,8 @@ const useWide = () =>
   );
 
 export default function App() {
+  const l = useLangue();
+  useEffect(() => titrer(t("PassportSafe : le bon vol pour ton passeport", "PassportSafe: the right flight for your passport"), t("Vérifie si un vol est faisable avec ton passeport : visas de transit, escales, entrée à destination et budget.", "Check whether a flight is possible with your passport: transit visas, layovers, entry at destination and budget.")));
   const wide = useWide();
   const [meta, setMeta] = useState<Meta | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -54,7 +58,7 @@ export default function App() {
 
   useEffect(() => {
     api.meta().then(setMeta).catch((e: Error) => setError(e.message));
-  }, []);
+  }, [l]);
 
   useEffect(() => {
     try {
@@ -70,11 +74,13 @@ export default function App() {
     <div className="page">
       <header className="masthead">
         <div className="masthead__inner">
-          <p className="brand">PassportSafe</p>
-          <h1 className="masthead__title">Le vol le moins cher n'est pas toujours le bon pour ton passeport.</h1>
+          <div className="masthead__top">
+            <p className="brand">PassportSafe</p>
+            <Langues />
+          </div>
+          <h1 className="masthead__title">{t("Le vol le moins cher n'est pas toujours le bon pour ton passeport.", "The cheapest flight is not always the right one for your passport.")}</h1>
           <p className="masthead__lede">
-            Colle un vol, choisis ton passeport : on vérifie chaque escale (visa de transit, changement d'aéroport, escale trop
-            longue) et l'entrée à destination, avant que tu paies. Puis on surveille le prix pour toi.
+            {t("Colle un vol, choisis ton passeport : on vérifie chaque escale (visa de transit, changement d'aéroport, escale trop longue) et l'entrée à destination, avant que tu paies. Puis on surveille le prix pour toi.", "Paste a flight, choose your passport: we check every layover (transit visa, change of airport, layover too long) and entry at your destination, before you pay. Then we watch the price for you.")}
           </p>
           {wide && page}
         </div>
@@ -86,16 +92,16 @@ export default function App() {
         {meta && (
           <>
             <ProfileBar meta={meta} profile={profile} onChange={setProfile} />
-            <nav className="tabs" role="tablist" aria-label="Outils">
-              {TABS.map((t) => (
+            <nav className="tabs" role="tablist" aria-label={t("Outils", "Tools")}>
+              {tabs().map((item) => (
                 <button
-                  key={t.id}
+                  key={item.id}
                   role="tab"
-                  aria-selected={tab === t.id}
-                  className={`tabs__tab ${tab === t.id ? "is-active" : ""}`}
-                  onClick={() => setTab(t.id)}
+                  aria-selected={tab === item.id}
+                  className={`tabs__tab ${tab === item.id ? "is-active" : ""}`}
+                  onClick={() => setTab(item.id)}
                 >
-                  {t.label}
+                  {item.label}
                 </button>
               ))}
             </nav>
@@ -126,9 +132,7 @@ export default function App() {
 
       <footer className="footer">
         <p>
-          Règles compilées à partir de sources officielles (France-Visas, Auswärtiges Amt, NetherlandsWorldwide, gouvernement
-          espagnol, Commission européenne, UK Home Office) et du Passport Index. Les exigences changent : confirme toujours avec la
-          compagnie aérienne ou l'ambassade avant d'acheter.
+          {t("Règles compilées à partir de sources officielles (France-Visas, Auswärtiges Amt, NetherlandsWorldwide, gouvernement espagnol, Commission européenne, UK Home Office) et du Passport Index. Les exigences changent : confirme toujours avec la compagnie aérienne ou l'ambassade avant d'acheter.", "Rules compiled from official sources (France-Visas, Auswärtiges Amt, NetherlandsWorldwide, Spanish government, European Commission, UK Home Office) and from Passport Index. Requirements change: always confirm with the airline or the embassy before you buy.")}
         </p>
       </footer>
     </div>
