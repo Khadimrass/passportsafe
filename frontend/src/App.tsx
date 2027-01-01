@@ -47,12 +47,13 @@ const useWide = () =>
 
 export default function App() {
   const l = useLangue();
-  useEffect(() => titrer(t("PassportSafe : le bon vol pour ton passeport", "PassportSafe: the right flight for your passport"), t("Vérifie si un vol est faisable avec ton passeport : visas de transit, escales, entrée à destination et budget.", "Check whether a flight is possible with your passport: transit visas, layovers, entry at destination and budget.")));
+  const [tab, setTab] = useState<Tab>("link");
+  const label = tab === "link" ? null : tabs().find((x) => x.id === tab)!.label;
+  useEffect(() => titrer(label ? `${label} | PassportSafe` : t("PassportSafe : le bon vol pour ton passeport", "PassportSafe: the right flight for your passport"), t("Vérifie si un vol est faisable avec ton passeport : visas de transit, escales, entrée à destination et budget.", "Check whether a flight is possible with your passport: transit visas, layovers, entry at destination and budget.")));
   const wide = useWide();
   const [meta, setMeta] = useState<Meta | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [profile, setProfile] = useState<Profile>(loadProfile);
-  const [tab, setTab] = useState<Tab>("link");
   const [prefill, setPrefill] = useState<BudgetPrefill | null>(null);
   const [watchPrefill, setWatchPrefill] = useState<WatchPrefill | null>(null);
 
@@ -133,6 +134,9 @@ export default function App() {
       <footer className="footer">
         <p>
           {t("Règles compilées à partir de sources officielles (France-Visas, Auswärtiges Amt, NetherlandsWorldwide, gouvernement espagnol, Commission européenne, UK Home Office) et du Passport Index. Les exigences changent : confirme toujours avec la compagnie aérienne ou l'ambassade avant d'acheter.", "Rules compiled from official sources (France-Visas, Auswärtiges Amt, NetherlandsWorldwide, Spanish government, European Commission, UK Home Office) and from Passport Index. Requirements change: always confirm with the airline or the embassy before you buy.")}
+        </p>
+        <p>
+          <a href="https://github.com/Khadimrass/passportsafe">{t("Code sur GitHub", "Code on GitHub")}</a>
         </p>
       </footer>
     </div>

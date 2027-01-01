@@ -47,7 +47,7 @@ export function PassportPage({ profile, country }: { profile: Profile; country: 
         {analysis.destination && (
           <li className={`stamp stamp--${STATUS_TONE[analysis.destination.status]}`}>
             <span className="livret__code">TNR</span>
-            <span className="livret__word">{stampWord(analysis.destination.status)}</span>
+            <span className="livret__word">{analysis.destination.status === "info" ? t("Visa à l'arrivée", "Visa on arrival") : stampWord(analysis.destination.status)}</span>
             <span className="livret__place">{t("arrivée, Madagascar", "arrival, Madagascar")}</span>
           </li>
         )}
