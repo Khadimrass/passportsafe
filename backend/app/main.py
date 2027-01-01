@@ -100,6 +100,17 @@ def meta():
     }
 
 
+# Aéroports fermés ou sans vols de ligne, encore présents dans le jeu de données : un billet n'y mène pas.
+WITHOUT_AIRLINES = {"ISL", "DKR", "TXL", "THF", "SXF", "PNH", "LBG"}
+# À ville égale, l'aéroport principal vient d'abord.
+HUBS = {"IST", "CDG", "LHR", "JFK", "FCO", "MXP", "BER", "DSS", "NRT", "GRU", "YUL", "IAD", "ORD", "DOH", "DXB", "ICN", "PEK", "PVG", "BKK", "JNB", "LAD", "MAD", "AMS"}
+
+
+def airport_rank(code: str, city: str, name: str) -> tuple[int, int]:
+    """Pour trier des aéroports du même nom : les grands, puis ceux qui portent le nom de la ville, puis les aérodromes."""
+    return (0 if code in HUBS else 1, 0 if "international" in name or city in name else 1)
+
+
 def _fold(text: str) -> str:
     """Sans accents ni majuscules : « athenes » trouve Athènes."""
     return "".join(c for c in unicodedata.normalize("NFKD", text.lower()) if not unicodedata.combining(c))
@@ -110,6 +121,8 @@ def search_airports(q: str = Query(..., min_length=2, max_length=40), limit: int
     q_low = _fold(q)
     results = []
     for code, ap in ds.airports().items():
+        if code in WITHOUT_AIRLINES and code.lower() != q_low:
+            continue
         score = None
         if code.lower() == q_low:
             score = 0
@@ -119,7 +132,7 @@ def search_airports(q: str = Query(..., min_length=2, max_length=40), limit: int
             score = 2
         if score is not None:
             results.append((score, code, ap))
-    results.sort(key=lambda r: (r[0], r[2]["city"]))
+    results.sort(key=lambda r: (r[0], *airport_rank(r[1], _fold(r[2]["city"]), _fold(r[2]["name"])), r[2]["city"]))
     return [{"code": code, "city": ap["city"], "name": ap["name"], "country": ap["country"], "country_name": ds.country_name(ap["country"])} for _, code, ap in results[:limit]]
 
 
