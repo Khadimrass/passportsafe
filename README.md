@@ -96,7 +96,7 @@ passportsafe/
 │   │   ├── rules/           règles versionnées (JSON sourcé)
 │   │   └── data/            jeux de données compactés
 │   ├── scripts/build_data.py
-│   └── tests/               71 tests (moteur, décodeur, API, suivi, ML, Telegram, langues)
+│   └── tests/               85 tests (moteur, décodeur, API, suivi, ML, Telegram, langues)
 ├── frontend/                React 18 + TypeScript + Vite, interface en français et en anglais
 ├── Dockerfile               image unique : build du frontend puis API qui le sert
 └── .github/workflows/

@@ -89,7 +89,7 @@ Without a key, the app runs in demo mode (Istanbul → Antananarivo offers noted
 cd backend && pytest -q && ruff check .
 ```
 
-The 71 tests cover real cases: Ethiopian through Addis Ababa, Aegean and Ethiopian through Athens, transit in Paris and Amsterdam with a Senegalese passport, a German airport without a transit area, separate tickets in Dubai, exemption thanks to a US visa, decoding a real Google Flights link, and the same verdicts in both languages.
+The 85 tests cover real cases: Ethiopian through Addis Ababa, Aegean and Ethiopian through Athens, transit in Paris and Amsterdam with a Senegalese passport, a German airport without a transit area, separate tickets in Dubai, exemption thanks to a US visa, decoding a real Google Flights link, and the same verdicts in both languages.
 
 ## Known limits
 
